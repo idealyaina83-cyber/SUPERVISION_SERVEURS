@@ -1,0 +1,6 @@
+    "08:00 - Serveur démarré",
+    "08:05 - Connexion réussie",
+    "08:10 - Erreur disque",
+    "08:15 - Service arrêté",
+    "08:20 - Avertissement : mémoire élevéé",
+    "08:25 - Problème réseau détecté"

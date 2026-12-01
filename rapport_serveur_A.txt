@@ -1,0 +1,31 @@
+===== RAPPORT DE SUOERVISION =====
+Alertes critiques : 2
+Avertissements : 2
+Evenements normaux : 2
+Total des évènements : 6
+
+Date et heure : 2026-11-27 12:33:15.845048
+===== RAPPORT DE SUOERVISION =====
+Alertes critiques : 2
+Avertissements : 2
+Evenements normaux : 2
+Total des évènements : 6
+
+
+===== NOUVELLE VERIFICATION =====
+Date et heure : 30/11/2026 12:49:19
+CPU : 32.2%
+RAM : 82.8%
+Etat general : AVERTISSEMENT
+
+===== NOUVELLE VERIFICATION =====
+Date et heure : 30/11/2026 12:58:46
+CPU : 22.5%
+RAM : 84.1%
+Etat general : AVERTISSEMENT
+
+===== NOUVELLE VERIFICATION =====
+Date et heure : 30/11/2026 13:16:38
+CPU : 28.6%
+RAM : 92.4%
+Etat general : CRITIQUE
