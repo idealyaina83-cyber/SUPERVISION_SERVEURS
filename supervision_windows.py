@@ -1,3 +1,4 @@
+import requests
 import subprocess
 from datetime import datetime
 
@@ -131,3 +132,18 @@ with open("rapport_serveur_A.txt", "a", encoding="utf-8") as fichier:
     fichier.write(f"Etat general : {etat_global}\n")
 
 print("Résultats enregistrés dans rapport_serveur_A.txt")
+
+# --- ENVOI DES DONNEES AU BACKEND ---
+print("\n--- ENVOI AU BACKEND ---")
+
+donnees_a_envoyer = {
+    "server_id": "Serveur_A_Windows",
+    "hostname": platform.node(),
+    "os": platform.system(),
+    "cpu": psutil.cpu_percent(interval=1),  # Vraie valeur
+    "ram": psutil.virtual_memory().percent, # Vraie valeur
+    "disk": psutil.disk_usage("C:\\").percent, # Vraie valeur
+    "message": "Rapport automatique"
+}
+
+# ... (le reste du try/except ne change pas)
