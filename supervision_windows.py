@@ -134,16 +134,21 @@ with open("rapport_serveur_A.txt", "a", encoding="utf-8") as fichier:
 print("Résultats enregistrés dans rapport_serveur_A.txt")
 
 # --- ENVOI DES DONNEES AU BACKEND ---
-print("\n--- ENVOI AU BACKEND ---")
-
 donnees_a_envoyer = {
     "server_id": "Serveur_A_Windows",
     "hostname": platform.node(),
     "os": platform.system(),
-    "cpu": psutil.cpu_percent(interval=1),  # Vraie valeur
-    "ram": psutil.virtual_memory().percent, # Vraie valeur
-    "disk": psutil.disk_usage("C:\\").percent, # Vraie valeur
+    "cpu": psutil.cpu_percent(interval=1),
+    "ram": psutil.virtual_memory().percent,
+    "disk": psutil.disk_usage("C:\\").percent,
     "message": "Rapport automatique"
 }
 
+try:
+    reponse = requests.post("http://127.0.0.1:8000/ingest", json=donnees_a_envoyer)
+    print(f"✅ Envoi réussi ! Statut : {reponse.status_code}")
+    print(reponse.json())
+except Exception as e:
+    print(f"❌ Erreur d'envoi : {e}")
+    
 # ... (le reste du try/except ne change pas)

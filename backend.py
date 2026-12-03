@@ -1,3 +1,4 @@
+import requests
 from fastapi import FastAPI
 from pydantic import BaseModel
 from datetime import datetime
@@ -27,11 +28,17 @@ def recevoir_donnees(rapport: RapportServeur):
     # On sauvegarde les données en mémoire
     dernieres_donnees[rapport.server_id] = rapport.dict()
     
-    # Simulation de l'alerte n8n
+       # Simulation de l'alerte n8n
     if rapport.cpu > 85 or rapport.ram > 85:
-        print("🚨 ALERTE : Seuil dépassé ! (Prêt pour n8n)")
-    
-    return {"status": "ok", "message": "Données bien reçues"}
+        print("🚨 ALERTE : Seuil dépassé ! Envoi vers n8n...")
+        try:
+            # COLLE TON URL ICI ENTRE LES GUILLEMETS
+            url_n8n = "http://localhost:5678/webhook-test/4dd28234-d4e8-46d3-a029-88cd0836e18c" 
+            
+            requests.post(url_n8n, json=rapport.dict())
+            print("✅ Alerte envoyée à n8n avec succès !")
+        except Exception as e:
+            print(f"❌ Erreur d'envoi à n8n : {e}")
 
 # Une petite route pour voir les données depuis un navigateur
 @app.get("/dashboard")

@@ -47,3 +47,57 @@ Date et heure : 01/12/2026 10:10:42
 CPU : 12.1%
 RAM : 82.2%
 Etat general : AVERTISSEMENT
+
+===== NOUVELLE VERIFICATION =====
+Date et heure : 02/12/2026 06:24:13
+CPU : 26.3%
+RAM : 92.4%
+Etat general : CRITIQUE
+
+===== NOUVELLE VERIFICATION =====
+Date et heure : 02/12/2026 06:30:38
+CPU : 37.5%
+RAM : 89.4%
+Etat general : CRITIQUE
+
+===== NOUVELLE VERIFICATION =====
+Date et heure : 02/12/2026 06:45:03
+CPU : 31.9%
+RAM : 86.6%
+Etat general : CRITIQUE
+
+===== NOUVELLE VERIFICATION =====
+Date et heure : 02/12/2026 06:47:21
+CPU : 59.3%
+RAM : 88.7%
+Etat general : CRITIQUE
+
+===== NOUVELLE VERIFICATION =====
+Date et heure : 02/12/2026 10:27:54
+CPU : 40.4%
+RAM : 89.2%
+Etat general : CRITIQUE
+
+===== NOUVELLE VERIFICATION =====
+Date et heure : 02/12/2026 10:38:32
+CPU : 84.2%
+RAM : 91.7%
+Etat general : CRITIQUE
+
+===== NOUVELLE VERIFICATION =====
+Date et heure : 02/12/2026 10:48:51
+CPU : 42.5%
+RAM : 84.5%
+Etat general : AVERTISSEMENT
+
+===== NOUVELLE VERIFICATION =====
+Date et heure : 03/12/2026 08:19:46
+CPU : 49.8%
+RAM : 91.4%
+Etat general : CRITIQUE
+
+===== NOUVELLE VERIFICATION =====
+Date et heure : 03/12/2026 08:25:02
+CPU : 30.9%
+RAM : 90.0%
+Etat general : CRITIQUE
