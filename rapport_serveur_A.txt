@@ -107,3 +107,27 @@ Date et heure : 03/12/2026 09:43:18
 CPU : 41.2%
 RAM : 92.7%
 Etat general : CRITIQUE
+
+===== NOUVELLE VERIFICATION =====
+Date et heure : 04/12/2026 07:57:13
+CPU : 26.5%
+RAM : 93.4%
+Etat general : CRITIQUE
+
+===== NOUVELLE VERIFICATION =====
+Date et heure : 04/12/2026 08:00:44
+CPU : 29.1%
+RAM : 91.4%
+Etat general : CRITIQUE
+
+===== NOUVELLE VERIFICATION =====
+Date et heure : 04/12/2026 08:05:18
+CPU : 49.6%
+RAM : 88.3%
+Etat general : CRITIQUE
+
+===== NOUVELLE VERIFICATION =====
+Date et heure : 04/12/2026 08:19:10
+CPU : 28.0%
+RAM : 90.5%
+Etat general : CRITIQUE

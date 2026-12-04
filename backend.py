@@ -1,9 +1,19 @@
+import subprocess
+from fastapi.middleware.cors import CORSMiddleware
 import requests
 from fastapi import FastAPI
 from pydantic import BaseModel
 from datetime import datetime
 
 app = FastAPI(title="API Supervision")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # Un dictionnaire temporaire pour stocker les données des serveurs
 # (On mettra une vraie base de données plus tard)
@@ -55,3 +65,17 @@ def recevoir_donnees(rapport: RapportServeur):
 @app.get("/dashboard")
 def voir_dashboard():
     return dernieres_donnees
+
+class ActionRequest(BaseModel):
+    server_id: str
+    action: str
+
+@app.post("/action")
+def declencher_action(req: ActionRequest):
+    print(f"🔧 Action reçue : {req.action} pour le serveur {req.server_id}")
+    
+    if req.action == "update":
+        print("Exécution : ouverture du Bloc-notes")
+        subprocess.Popen(["notepad.exe"]) 
+        
+    return {"status": "success", "message": "Action exécutée"}
