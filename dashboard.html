@@ -19,11 +19,19 @@
         .status-OK { background: #a6e3a1; color: black; }
         .status-CRITIQUE { background: #f38ba8; color: black; }
     </style>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
 </head>
 <body>
     <h1>🖥️ Tableau de Bord - Supervision</h1>
     <div class="grid" id="dashboard">
         <p>Chargement des données...</p>
+    </div>
+
+    <div style="width: 800px; margin: 40px auto; background: #313244; padding: 20px; border-radius: 10px;">
+        <h3>📈 Historique CPU / RAM (Serveur A)</h3>
+        <canvas id="myChart"></canvas>
     </div>
 
     <script>
@@ -90,6 +98,52 @@
         // On lance la récupération des données
         fetchData();
         setInterval(fetchData, 3000);
+
+        let myChart = null;
+
+async function chargerGraphique() {
+    try {
+        const response = await fetch('http://127.0.0.1:8000/history/Serveur_A_Windows');
+        const data = await response.json();
+        
+        const labels = data.map(d => d.timestamp);
+        const cpuData = data.map(d => d.cpu);
+        const ramData = data.map(d => d.ram);
+
+        if (myChart) {
+            // Si le graphique existe déjà, on met juste à jour les données
+            myChart.data.labels = labels;
+            myChart.data.datasets[0].data = cpuData;
+            myChart.data.datasets[1].data = ramData;
+            myChart.update(); // Met à jour sans clignoter
+        } else {
+            // Si c'est la première fois, on le crée
+            const ctx = document.getElementById('myChart').getContext('2d');
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        { label: 'CPU (%)', data: cpuData, borderColor: '#f38ba8', tension: 0.3 },
+                        { label: 'RAM (%)', data: ramData, borderColor: '#fab387', tension: 0.3 }
+                    ]
+                },
+                options: { 
+                    responsive: true, 
+                    animation: false, // On désactive l'animation pour éviter le clignotement
+                    scales: { y: { min: 0, max: 100 } } 
+                }
+            });
+        }
+    } catch (error) {
+        console.error("Erreur graphique:", error);
+    }
+}
+
+// On ajoute l'appel au graphique dans le setInterval existant
+setInterval(chargerGraphique, 5000);
+chargerGraphique();
+
     </script>
 </body>
 </html>
