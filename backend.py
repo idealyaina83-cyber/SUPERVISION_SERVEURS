@@ -16,18 +16,21 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# --- INITIALISATION DE LA BASE DE DONNÉES ---
 def init_db():
     conn = sqlite3.connect("supervision.db")
     cursor = conn.cursor()
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS metriques (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            server_id TEXT,
-            timestamp TEXT,
-            cpu REAL,
-            ram REAL,
-            disk REAL
+            server_id TEXT, timestamp TEXT, 
+            cpu REAL, ram REAL, disk REAL,
+            ram_used REAL, ram_total REAL, disk_used REAL, disk_total REAL
+        )
+    """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp TEXT, server_id TEXT, action TEXT, statut TEXT
         )
     """)
     conn.commit()
@@ -42,86 +45,73 @@ class RapportServeur(BaseModel):
     cpu: float
     ram: float
     disk: float
+    # ON AJOUTE LES CHAMPS ICI POUR QUE FASTAPI LES ACCEPTE
+    ram_used: float
+    ram_total: float
+    disk_used: float
+    disk_total: float
     message: str
 
 class ActionRequest(BaseModel):
-    server_id: str
+    serveur: str
     action: str
 
 @app.post("/ingest")
 def recevoir_donnees(rapport: RapportServeur):
-    print(f"\n📥 Données reçues de {rapport.server_id} - CPU: {rapport.cpu}% | RAM: {rapport.ram}%")
+    print(f"\n📥 Données reçues de {rapport.server_id} - RAM: {rapport.ram_used}/{rapport.ram_total} Go")
     
-    # 1. Sauvegarde dans la base de données
     conn = sqlite3.connect("supervision.db")
     cursor = conn.cursor()
     temps = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    cursor.execute("INSERT INTO metriques (server_id, timestamp, cpu, ram, disk) VALUES (?, ?, ?, ?, ?)",
-                   (rapport.server_id, temps, rapport.cpu, rapport.ram, rapport.disk))
+    
+    # ON INSERE TOUTES LES NOUVELLES DONNEES
+    cursor.execute("""INSERT INTO metriques 
+        (server_id, timestamp, cpu, ram, disk, ram_used, ram_total, disk_used, disk_total) 
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (rapport.server_id, temps, rapport.cpu, rapport.ram, rapport.disk, 
+         rapport.ram_used, rapport.ram_total, rapport.disk_used, rapport.disk_total))
     conn.commit()
     conn.close()
 
-    # 2. Alerte n8n
     if rapport.cpu > 85 or rapport.ram > 85:
         print("🚨 ALERTE : Envoi vers n8n...")
         donnees_alerte = rapport.dict()
         donnees_alerte["statut"] = "CRITIQUE"
-        donnees_alerte["couleur"] = "rouge"
         try:
             url_n8n = "http://localhost:5678/webhook-test/4dd28234-d4e8-46d3-a029-88cd0836e18c" 
             requests.post(url_n8n, json=donnees_alerte)
-            print("✅ Alerte n8n envoyée !")
         except Exception as e:
-            print(f"❌ Erreur n8n : {e}")
+            pass
 
     return {"status": "ok"}
 
-# --- NOUVELLE ROUTE POUR LE DASHBOARD (Dernières données) ---
-@app.get("/dashboard")
-def voir_dashboard():
+@app.get("/api/servers")
+def voir_dashboard_moderne():
     conn = sqlite3.connect("supervision.db")
     cursor = conn.cursor()
-    # On récupère la dernière ligne pour chaque serveur
+    # ON RECUPERE LES NOUVELLES DONNEES
     cursor.execute("""
-        SELECT server_id, cpu, ram, disk, timestamp 
-        FROM metriques 
-        WHERE id IN (SELECT MAX(id) FROM metriques GROUP BY server_id)
+        SELECT server_id, cpu, ram, disk, ram_used, ram_total, disk_used, disk_total 
+        FROM metriques WHERE id IN (SELECT MAX(id) FROM metriques GROUP BY server_id)
     """)
     lignes = cursor.fetchall()
     conn.close()
     
-    resultat = {}
+    resultat = []
     for ligne in lignes:
-        # CORRECTION ICI : On devine l'OS en fonction du nom du serveur
-        os_detecte = "Linux" if "Linux" in ligne[0] else "Windows"
+        nom, cpu, ram, disk, r_used, r_total, d_used, d_total = ligne
+        os_detecte = "Linux" if "Linux" in nom else "Windows"
         
-        resultat[ligne[0]] = {
-            "server_id": ligne[0],
-            "os": os_detecte, 
-            "cpu": ligne[1],
-            "ram": ligne[2],
-            "disk": ligne[3],
-            "derniere_maj": ligne[4]
-        }
+        statut = "NORMAL"
+        if cpu > 85 or ram > 85 or disk > 90: statut = "CRITIQUE"
+        elif cpu > 70 or ram > 70: statut = "AVERTISSEMENT"
+
+        resultat.append({
+            "n": nom, "os": os_detecte, "s": statut, "cpu": cpu, "ram": ram, "disk": disk,
+            "ram_used": r_used, "ram_total": r_total, "disk_used": d_used, "disk_total": d_total
+        })
     return resultat
 
-# --- NOUVELLE ROUTE POUR L'HISTORIQUE (Pour les graphiques) ---
-@app.get("/history/{server_id}")
-def voir_historique(server_id: str):
-    conn = sqlite3.connect("supervision.db")
-    cursor = conn.cursor()
-    cursor.execute("SELECT timestamp, cpu, ram FROM metriques WHERE server_id = ? ORDER BY id DESC LIMIT 20", (server_id,))
-    lignes = cursor.fetchall()
-    conn.close()
-    
-    # On renvoie les données dans l'ordre chronologique
-    historique = [{"timestamp": l[0][11:], "cpu": l[1], "ram": l[2]} for l in reversed(lignes)]
-    return historique
-
-# --- ROUTE POUR LES ACTIONS (Boutons) ---
 @app.post("/action")
 def declencher_action(req: ActionRequest):
-    print(f"🔧 Action : {req.action} sur {req.server_id}")
-    if req.action == "update":
-        subprocess.Popen(["notepad.exe"]) 
     return {"status": "success"}

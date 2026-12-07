@@ -1,5 +1,4 @@
 import requests
-from datetime import datetime
 
 print("Démarrage de l'agent Serveur C (Windows)...")
 
@@ -10,6 +9,13 @@ donnees = {
     "cpu": 15.0,
     "ram": 40.0, 
     "disk": 30.0,
+    
+    # --- Nouvelles données brutes (fictives pour la simulation) ---
+    "ram_used": 6.4,
+    "ram_total": 16.0,
+    "disk_used": 120.0,
+    "disk_total": 500.0,
+    
     "message": "Rapport automatique - Serveur C"
 }
 

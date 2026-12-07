@@ -134,13 +134,25 @@ with open("rapport_serveur_A.txt", "a", encoding="utf-8") as fichier:
 print("Résultats enregistrés dans rapport_serveur_A.txt")
 
 # --- ENVOI DES DONNEES AU BACKEND ---
+print("\n--- ENVOI AU BACKEND ---")
+
+# 1. On récupère les données brutes AVANT de créer le dictionnaire
+mem = psutil.virtual_memory()
+disk = psutil.disk_usage("C:\\")
+
+# 2. On ajoute les nouvelles données dans le dictionnaire
 donnees_a_envoyer = {
     "server_id": "Serveur_A_Windows",
     "hostname": platform.node(),
     "os": platform.system(),
     "cpu": psutil.cpu_percent(interval=1),
-    "ram": psutil.virtual_memory().percent,
-    "disk": psutil.disk_usage("C:\\").percent,
+    "ram": mem.percent,
+    "disk": disk.percent,
+    # Nouvelles données brutes (en Go)
+    "ram_used": round(mem.used / (1024**3), 2),
+    "ram_total": round(mem.total / (1024**3), 2),
+    "disk_used": round(disk.used / (1024**3), 2),
+    "disk_total": round(disk.total / (1024**3), 2),
     "message": "Rapport automatique"
 }
 
