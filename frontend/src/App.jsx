@@ -3,7 +3,10 @@ import { useState, useEffect } from 'react';
 export default function App() {
   const [servers, setServers] = useState([]);
   const [selected, setSelected] = useState(0);
-  const [logs, setLogs] = useState([{ time: new Date().toLocaleTimeString('fr-FR'), text: 'Supervision démarrée.' }]);
+  
+  const getCurrentTime = () => new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+  const [logs, setLogs] = useState([{ time: getCurrentTime(), text: 'Supervision démarrée.' }]);
   const [modalOpen, setModalOpen] = useState(false);
   const [serverToManage, setServerToManage] = useState(null);
 
@@ -22,7 +25,7 @@ export default function App() {
     return () => clearInterval(interval);
   }, []);
 
-  const addLog = (text) => setLogs(prev => [{ time: new Date().toLocaleTimeString('fr-FR'), text }, ...prev]);
+  const addLog = (text) => setLogs(prev => [{ time: getCurrentTime(), text }, ...prev]);
 
   const envoyerAction = async (nom, action) => {
     try {
@@ -42,10 +45,9 @@ export default function App() {
   const currentServer = servers[selected] || servers[0];
   const countStatus = (status) => servers.filter(s => s.s === status).length;
 
-  // Récupération de la date et l'heure actuelles
   const now = new Date();
   const dateString = now.toLocaleDateString('fr-FR');
-  const timeString = now.toLocaleTimeString('fr-FR');
+  const timeString = getCurrentTime();
 
   const RingChart = ({ srv }) => {
     const data = [
@@ -103,7 +105,6 @@ export default function App() {
         <div className="bg-[#12142c]/80 px-4 py-2 rounded-lg border border-white/10 flex justify-between items-center"><span className="text-gray-400 text-xs">Avertissement</span><b className="text-xl font-mono text-[#ffd27a]">{countStatus('AVERTISSEMENT')}</b></div>
         <div className="bg-[#12142c]/80 px-4 py-2 rounded-lg border border-white/10 flex justify-between items-center"><span className="text-gray-400 text-xs">Statut critique</span><b className={`text-xl font-mono text-[#ff8fa8] ${countStatus('CRITIQUE') > 0 ? 'animate-pulse' : ''}`}>{countStatus('CRITIQUE')}</b></div>
         
-        {/* AJOUT DE LA DATE ICI */}
         <div className="bg-[#12142c]/80 px-4 py-2 rounded-lg border border-white/10 flex flex-col justify-center text-xs text-gray-400">
           <span>Dernière actualisation</span>
           <span className="text-white font-mono mt-0.5">{dateString} à {timeString}</span>
@@ -112,51 +113,51 @@ export default function App() {
 
       <div className="flex-1 min-h-0 grid grid-cols-12 gap-4">
         
-        {/* COLONNE GAUCHE (8 colonnes sur 12) */}
-        <div className="col-span-8 flex flex-col gap-2 h-full min-h-0">
+        {/* COLONNE GAUCHE */}
+        <div className="col-span-8 flex flex-col gap-3 h-full min-h-0">
           
-          {/* Liste des serveurs : Cadres plus grands (p-6) */}
-          <div className="flex flex-col gap-3 flex-1 overflow-y-auto pr-1">
+          {/* Liste des serveurs : Utilisation d'une grille de 3 lignes pour parfaitement les répartir */}
+          <div className="grid grid-rows-3 gap-3 flex-1 min-h-0">
             {servers.map((s, i) => (
-              <div key={i} onClick={() => setSelected(i)} className={`bg-[#12142c]/80 p-6 rounded-lg border cursor-pointer grid grid-cols-5 gap-5 items-center flex-shrink-0 ${selected === i ? 'border-white/50 shadow-lg bg-[#1b1a3a]' : 'border-white/10'}`}>
+              <div key={i} onClick={() => setSelected(i)} className={`bg-[#12142c]/80 p-4 rounded-lg border cursor-pointer grid grid-cols-5 gap-4 items-center ${selected === i ? 'border-white/50 shadow-lg bg-[#1b1a3a]' : 'border-white/10'}`}>
                 
                 <div className="col-span-1">
                   <div className="flex items-center gap-2">
                     <div className={`w-3.5 h-3.5 rounded-full ${s.s === 'NORMAL' ? 'bg-[#7fd8a0]' : 'bg-[#ff8fa8] animate-pulse'}`}></div>
-                    <div className="font-semibold text-lg truncate">{s.n}</div>
+                    <div className="font-semibold text-base truncate">{s.n}</div>
                   </div>
-                  <div className="text-gray-400 text-sm mt-1">Système : {s.os}</div>
-                  <div className={`inline-block px-3 py-1 rounded-full text-xs font-bold mt-2 ${s.s === 'NORMAL' ? 'bg-[#7fd8a0]/20 text-[#7fd8a0]' : s.s === 'CRITIQUE' ? 'bg-[#ff8fa8]/20 text-[#ff8fa8]' : 'bg-[#ffd27a]/20 text-[#ffd27a]'} ${s.s === 'CRITIQUE' ? 'animate-pulse' : ''}`}>
+                  <div className="text-gray-400 text-xs mt-1">Système : {s.os}</div>
+                  <div className={`inline-block px-3 py-1 rounded-full text-[10px] font-bold mt-2 ${s.s === 'NORMAL' ? 'bg-[#7fd8a0]/20 text-[#7fd8a0]' : s.s === 'CRITIQUE' ? 'bg-[#ff8fa8]/20 text-[#ff8fa8]' : 'bg-[#ffd27a]/20 text-[#ffd27a]'} ${s.s === 'CRITIQUE' ? 'animate-pulse' : ''}`}>
                     {s.s}
                   </div>
                 </div>
                 
                 <div className="col-span-1">
-                  <div className="flex justify-between text-sm mb-2"><span className="text-gray-400">RAM</span><b>{s.ram_used ? `${s.ram_used}/${s.ram_total} Go` : `${s.ram}%`}</b></div>
-                  <div className="h-2.5 bg-white/10 rounded"><div className="h-full bg-[#ff7fa0] rounded" style={{width: `${s.ram}%`}}></div></div>
+                  <div className="flex justify-between text-xs mb-1.5"><span className="text-gray-400">RAM</span><b>{s.ram_used ? `${s.ram_used}/${s.ram_total} Go` : `${s.ram}%`}</b></div>
+                  <div className="h-2 bg-white/10 rounded"><div className="h-full bg-[#ff7fa0] rounded" style={{width: `${s.ram}%`}}></div></div>
                 </div>
                 <div className="col-span-1">
-                  <div className="flex justify-between text-sm mb-2"><span className="text-gray-400">Processeur</span><b>{s.cpu}%</b></div>
-                  <div className="h-2.5 bg-white/10 rounded"><div className="h-full bg-[#ffb27a] rounded" style={{width: `${s.cpu}%`}}></div></div>
+                  <div className="flex justify-between text-xs mb-1.5"><span className="text-gray-400">Processeur</span><b>{s.cpu}%</b></div>
+                  <div className="h-2 bg-white/10 rounded"><div className="h-full bg-[#ffb27a] rounded" style={{width: `${s.cpu}%`}}></div></div>
                 </div>
                 <div className="col-span-1">
-                  <div className="flex justify-between text-sm mb-2"><span className="text-gray-400">Disque</span><b>{s.disk_used ? `${s.disk_used}/${s.disk_total} Go` : `${s.disk}%`}</b></div>
-                  <div className="h-2.5 bg-white/10 rounded"><div className="h-full bg-[#8fdcab] rounded" style={{width: `${s.disk}%`}}></div></div>
+                  <div className="flex justify-between text-xs mb-1.5"><span className="text-gray-400">Disque</span><b>{s.disk_used ? `${s.disk_used}/${s.disk_total} Go` : `${s.disk}%`}</b></div>
+                  <div className="h-2 bg-white/10 rounded"><div className="h-full bg-[#8fdcab] rounded" style={{width: `${s.disk}%`}}></div></div>
                 </div>
                 
                 <div className="col-span-1 flex justify-end">
-                  <button onClick={(e) => { e.stopPropagation(); setServerToManage(s); setModalOpen(true); }} className="px-5 py-2.5 border border-[#7fd8a0] text-[#7fd8a0] rounded hover:bg-[#7fd8a0]/10 text-sm font-bold transition-colors">Gérer</button>
+                  <button onClick={(e) => { e.stopPropagation(); setServerToManage(s); setModalOpen(true); }} className="px-4 py-2 border border-[#7fd8a0] text-[#7fd8a0] rounded hover:bg-[#7fd8a0]/10 text-xs font-bold transition-colors">Gérer</button>
                 </div>
               </div>
             ))}
           </div>
 
-          {/* Journal des actions : Cadre plus grand (h-64) */}
-          <div className="bg-[#12142c]/80 p-5 rounded-lg border border-white/10 h-64 flex-shrink-0 flex flex-col mt-1">
+          {/* Journal des actions : Hauteur réduite (h-40) */}
+          <div className="bg-[#12142c]/80 p-4 rounded-lg border border-white/10 h-40 flex-shrink-0 flex flex-col">
             <h2 className="font-semibold mb-2 text-sm text-gray-300">Journal des actions</h2>
-            <ul className="text-sm overflow-y-auto flex-grow pr-2 font-mono">
+            <ul className="text-xs overflow-y-auto flex-grow pr-2 font-mono">
               {logs.map((log, i) => (
-                <li key={i} className="border-b border-white/5 py-2 flex gap-3">
+                <li key={i} className="border-b border-white/5 py-1.5 flex gap-3">
                   <span className="text-gray-500">{log.time}</span>
                   <span className="text-gray-200">{log.text}</span>
                 </li>
@@ -165,7 +166,7 @@ export default function App() {
           </div>
         </div>
 
-        {/* COLONNE DROITE (4 colonnes sur 12) */}
+        {/* COLONNE DROITE */}
         <div className="col-span-4 h-full min-h-0">
           <div className="bg-[#12142c]/80 rounded-lg border border-white/10 h-full flex flex-col p-4">
             
@@ -209,9 +210,9 @@ export default function App() {
           <div className="bg-[#1b1a3a] p-6 rounded-xl border border-white/10 w-80 shadow-2xl">
             <h3 className="font-semibold text-lg border-b border-white/10 pb-3 mb-4">Gérer : {serverToManage.n}</h3>
             <div className="flex flex-col gap-3">
-              <button onClick={() => { envoyerAction(serverToManage.n, 'Update'); setModalOpen(false); }} className="border border-[#7fd8a0] text-[#7fd8a0] py-2 rounded hover:bg-[#7fd8a0]/10 transition-colors">Lancer Update</button>
-              <button onClick={() => { envoyerAction(serverToManage.n, 'Upgrade'); setModalOpen(false); }} className="border border-[#7fd8a0] text-[#7fd8a0] py-2 rounded hover:bg-[#7fd8a0]/10 transition-colors">Lancer Upgrade</button>
-              <button onClick={() => { envoyerAction(serverToManage.n, 'Arrêt'); setModalOpen(false); }} className="border border-[#ff8fa8] text-[#ff8fa8] py-2 rounded hover:bg-[#ff8fa8]/10 transition-colors">Arrêt Système</button>
+              <button onClick={() => { envoyerAction(serverToManage.n, 'Update'); setModalOpen(false); }} className="border border-[#7fd8a0] text-[#7fd8a0] py-2 rounded hover:bg-[#7fd8a0]/10 transition-colors">Lancer le mis à jour</button>
+              <button onClick={() => { envoyerAction(serverToManage.n, 'Upgrade'); setModalOpen(false); }} className="border border-[#7fd8a0] text-[#7fd8a0] py-2 rounded hover:bg-[#7fd8a0]/10 transition-colors">Lancer le mis à niveau</button>
+              <button onClick={() => { envoyerAction(serverToManage.n, 'Arrêt'); setModalOpen(false); }} className="border border-[#ff8fa8] text-[#ff8fa8] py-2 rounded hover:bg-[#ff8fa8]/10 transition-colors">Arrêté le système</button>
             </div>
             <button onClick={() => setModalOpen(false)} className="mt-6 w-full text-gray-400 border border-white/10 py-2 rounded hover:bg-white/5 transition-colors">Fermer</button>
           </div>
