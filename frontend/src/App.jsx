@@ -116,7 +116,7 @@ export default function App() {
         {/* COLONNE GAUCHE */}
         <div className="col-span-8 flex flex-col gap-3 h-full min-h-0">
           
-          {/* Liste des serveurs : Utilisation d'une grille de 3 lignes pour parfaitement les répartir */}
+          {/* Liste des serveurs */}
           <div className="grid grid-rows-3 gap-3 flex-1 min-h-0">
             {servers.map((s, i) => (
               <div key={i} onClick={() => setSelected(i)} className={`bg-[#12142c]/80 p-4 rounded-lg border cursor-pointer grid grid-cols-5 gap-4 items-center ${selected === i ? 'border-white/50 shadow-lg bg-[#1b1a3a]' : 'border-white/10'}`}>
@@ -152,7 +152,7 @@ export default function App() {
             ))}
           </div>
 
-          {/* Journal des actions : Hauteur réduite (h-40) */}
+          {/* Journal des actions */}
           <div className="bg-[#12142c]/80 p-4 rounded-lg border border-white/10 h-40 flex-shrink-0 flex flex-col">
             <h2 className="font-semibold mb-2 text-sm text-gray-300">Journal des actions</h2>
             <ul className="text-xs overflow-y-auto flex-grow pr-2 font-mono">
@@ -204,16 +204,49 @@ export default function App() {
         </div>
       </div>
 
-      {/* MODAL */}
+      {/* MODAL DE GESTION (MIS A JOUR) */}
       {modalOpen && serverToManage && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 backdrop-blur-sm">
-          <div className="bg-[#1b1a3a] p-6 rounded-xl border border-white/10 w-80 shadow-2xl">
+          <div className="bg-[#1b1a3a] p-6 rounded-xl border border-white/10 w-96 shadow-2xl">
             <h3 className="font-semibold text-lg border-b border-white/10 pb-3 mb-4">Gérer : {serverToManage.n}</h3>
+            
             <div className="flex flex-col gap-3">
-              <button onClick={() => { envoyerAction(serverToManage.n, 'Update'); setModalOpen(false); }} className="border border-[#7fd8a0] text-[#7fd8a0] py-2 rounded hover:bg-[#7fd8a0]/10 transition-colors">Lancer le mis à jour</button>
-              <button onClick={() => { envoyerAction(serverToManage.n, 'Upgrade'); setModalOpen(false); }} className="border border-[#7fd8a0] text-[#7fd8a0] py-2 rounded hover:bg-[#7fd8a0]/10 transition-colors">Lancer le mis à niveau</button>
-              <button onClick={() => { envoyerAction(serverToManage.n, 'Arrêt'); setModalOpen(false); }} className="border border-[#ff8fa8] text-[#ff8fa8] py-2 rounded hover:bg-[#ff8fa8]/10 transition-colors">Arrêté le système</button>
+              {/* Boutons Update / Upgrade */}
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={() => { envoyerAction(serverToManage.n, 'Update'); setModalOpen(false); }} className="border border-[#7fd8a0] text-[#7fd8a0] py-2 rounded hover:bg-[#7fd8a0]/10 transition-colors">Update</button>
+                <button onClick={() => { envoyerAction(serverToManage.n, 'Upgrade'); setModalOpen(false); }} className="border border-[#7fd8a0] text-[#7fd8a0] py-2 rounded hover:bg-[#7fd8a0]/10 transition-colors">Upgrade</button>
+              </div>
+
+              {/* Bouton spécifique Serveur C */}
+              {serverToManage.n.includes("C") && (
+                <button onClick={() => { envoyerAction(serverToManage.n, 'Check_Windows'); setModalOpen(false); }} className="border border-[#ffd27a] text-[#ffd27a] py-2 rounded hover:bg-[#ffd27a]/10 transition-colors w-full text-sm font-semibold">Vérifier MàJ Windows</button>
+              )}
+
+              <hr className="border-white/10 my-1" />
+              
+              {/* SECTION ALIMENTATION */}
+              <div className="flex flex-col gap-2 p-3 border border-[#ff8fa8]/30 bg-[#ff8fa8]/5 rounded-lg">
+                <span className="text-[#ff8fa8] text-sm font-semibold mb-1">Gestion de l'alimentation</span>
+                
+                <button onClick={() => { envoyerAction(serverToManage.n, 'Arret_Immediat'); setModalOpen(false); }} className="bg-[#ff8fa8]/20 text-[#ff8fa8] py-2 rounded font-bold hover:bg-[#ff8fa8]/30 transition-colors">
+                  🛑 Arrêt Immédiat
+                </button>
+                
+                <div className="grid grid-cols-2 gap-2">
+                  <button onClick={() => { envoyerAction(serverToManage.n, 'Arret_5min'); setModalOpen(false); }} className="border border-[#ff8fa8] text-[#ff8fa8] py-1.5 rounded text-sm hover:bg-[#ff8fa8]/10">
+                    ⏱️ Arrêt (5 min)
+                  </button>
+                  <button onClick={() => { envoyerAction(serverToManage.n, 'Redemarrer'); setModalOpen(false); }} className="border border-[#ffb27a] text-[#ffb27a] py-1.5 rounded text-sm hover:bg-[#ffb27a]/10">
+                    🔄 Redémarrer
+                  </button>
+                </div>
+
+                <button onClick={() => { envoyerAction(serverToManage.n, 'Annuler_Arret'); setModalOpen(false); }} className="text-gray-400 text-xs hover:text-white underline mt-2">
+                  Annuler un arrêt programmé
+                </button>
+              </div>
             </div>
+
             <button onClick={() => setModalOpen(false)} className="mt-6 w-full text-gray-400 border border-white/10 py-2 rounded hover:bg-white/5 transition-colors">Fermer</button>
           </div>
         </div>

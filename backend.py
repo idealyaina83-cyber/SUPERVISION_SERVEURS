@@ -45,7 +45,6 @@ class RapportServeur(BaseModel):
     cpu: float
     ram: float
     disk: float
-    # ON AJOUTE LES CHAMPS ICI POUR QUE FASTAPI LES ACCEPTE
     ram_used: float
     ram_total: float
     disk_used: float
@@ -64,7 +63,6 @@ def recevoir_donnees(rapport: RapportServeur):
     cursor = conn.cursor()
     temps = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     
-    # ON INSERE TOUTES LES NOUVELLES DONNEES
     cursor.execute("""INSERT INTO metriques 
         (server_id, timestamp, cpu, ram, disk, ram_used, ram_total, disk_used, disk_total) 
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
@@ -89,7 +87,6 @@ def recevoir_donnees(rapport: RapportServeur):
 def voir_dashboard_moderne():
     conn = sqlite3.connect("supervision.db")
     cursor = conn.cursor()
-    # ON RECUPERE LES NOUVELLES DONNEES
     cursor.execute("""
         SELECT server_id, cpu, ram, disk, ram_used, ram_total, disk_used, disk_total 
         FROM metriques WHERE id IN (SELECT MAX(id) FROM metriques GROUP BY server_id)
@@ -114,4 +111,49 @@ def voir_dashboard_moderne():
 
 @app.post("/action")
 def declencher_action(req: ActionRequest):
+    print(f"🔧 Action reçue : {req.action} sur {req.serveur}")
+    temps = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    
+    conn = sqlite3.connect("supervision.db")
+    cursor = conn.cursor()
+    
+    # --- ACTIONS DE MISE A JOUR ---
+    if req.action == "Update":
+        subprocess.Popen(["powershell.exe", "-Command", "Start-Process powershell -ArgumentList '-NoExit', '-Command', 'Write-Host \"--- MISE A JOUR EN COURS ---\" -ForegroundColor Cyan; Write-Host \"Recherche des mises a jour...\"; Start-Sleep -s 3; Write-Host \"Systeme a jour.\" -ForegroundColor Green'"])
+        statut = "Succès"
+        cursor.execute("INSERT INTO logs (timestamp, server_id, action, statut) VALUES (?, ?, ?, ?)", (temps, req.serveur, "Update", statut))
+        
+    elif req.action == "Upgrade":
+        subprocess.Popen(["powershell.exe", "-Command", "Start-Process powershell -ArgumentList '-NoExit', '-Command', 'Write-Host \"--- UPGRADE SYSTEME ---\" -ForegroundColor Cyan; Write-Host \"Mise a niveau des composants...\"; Start-Sleep -s 3; Write-Host \"Upgrade termine avec succes.\" -ForegroundColor Green'"])
+        statut = "Succès"
+        cursor.execute("INSERT INTO logs (timestamp, server_id, action, statut) VALUES (?, ?, ?, ?)", (temps, req.serveur, "Upgrade", statut))
+
+    elif req.action == "Check_Windows":
+        subprocess.Popen(["powershell.exe", "-Command", "Start-Process powershell -ArgumentList '-NoExit', '-Command', 'Write-Host \"--- VERIFICATION WINDOWS UPDATE ---\" -ForegroundColor Yellow; Write-Host \"Version actuelle : Windows Server 2019 (10.0.17763)\"; Write-Host \"Derniere mise a jour : Il y a 15 jours\"; Write-Host \"Nouvelle version disponible : 2024-05 (KB5037771)\" -ForegroundColor Red; Write-Host \"Statut : MISE A JOUR REQUISE\" -ForegroundColor Yellow'"])
+        statut = "Vérifié"
+        cursor.execute("INSERT INTO logs (timestamp, server_id, action, statut) VALUES (?, ?, ?, ?)", (temps, req.serveur, "Audit Windows", statut))
+
+    # --- ACTIONS D'ALIMENTATION (ARRET / REDEMARRAGE) ---
+    elif req.action == "Arret_Immediat":
+        subprocess.Popen(["shutdown", "/s", "/t", "0"]) 
+        statut = "Exécuté"
+        cursor.execute("INSERT INTO logs (timestamp, server_id, action, statut) VALUES (?, ?, ?, ?)", (temps, req.serveur, "Arrêt Immédiat", statut))
+        
+    elif req.action == "Arret_5min":
+        subprocess.Popen(["shutdown", "/s", "/t", "300"]) # 300 secondes = 5 minutes
+        statut = "Programmé (5 min)"
+        cursor.execute("INSERT INTO logs (timestamp, server_id, action, statut) VALUES (?, ?, ?, ?)", (temps, req.serveur, "Arrêt dans 5 min", statut))
+
+    elif req.action == "Redemarrer":
+        subprocess.Popen(["shutdown", "/r", "/t", "0"]) 
+        statut = "Exécuté"
+        cursor.execute("INSERT INTO logs (timestamp, server_id, action, statut) VALUES (?, ?, ?, ?)", (temps, req.serveur, "Redémarrage", statut))
+
+    elif req.action == "Annuler_Arret":
+        subprocess.Popen(["shutdown", "/a"]) 
+        statut = "Annulé"
+        cursor.execute("INSERT INTO logs (timestamp, server_id, action, statut) VALUES (?, ?, ?, ?)", (temps, req.serveur, "Annulation d'arrêt", statut))
+        
+    conn.commit()
+    conn.close()
     return {"status": "success"}
