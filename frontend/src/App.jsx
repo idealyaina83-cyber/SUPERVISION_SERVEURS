@@ -226,20 +226,29 @@ export default function App() {
               
               {/* SECTION ALIMENTATION */}
               <div className="flex flex-col gap-2 p-3 border border-[#ff8fa8]/30 bg-[#ff8fa8]/5 rounded-lg">
-                <span className="text-[#ff8fa8] text-sm font-semibold mb-1">Gestion de l'alimentation</span>
+              <span className="text-[#bfdbfe] text-sm font-semibold mb-1">Gestion de l'alimentation</span>
                 
                 <button onClick={() => { envoyerAction(serverToManage.n, 'Arret_Immediat'); setModalOpen(false); }} className="bg-[#ff8fa8]/20 text-[#ff8fa8] py-2 rounded font-bold hover:bg-[#ff8fa8]/30 transition-colors">
                   🛑 Arrêt Immédiat
                 </button>
                 
-                <div className="grid grid-cols-2 gap-2">
-                  <button onClick={() => { envoyerAction(serverToManage.n, 'Arret_5min'); setModalOpen(false); }} className="border border-[#ff8fa8] text-[#ff8fa8] py-1.5 rounded text-sm hover:bg-[#ff8fa8]/10">
-                    ⏱️ Arrêt (5 min)
-                  </button>
-                  <button onClick={() => { envoyerAction(serverToManage.n, 'Redemarrer'); setModalOpen(false); }} className="border border-[#ffb27a] text-[#ffb27a] py-1.5 rounded text-sm hover:bg-[#ffb27a]/10">
-                    🔄 Redémarrer
-                  </button>
-                </div>
+                
+<div className="grid grid-cols-2 gap-2">
+  <button
+    onClick={() => { envoyerAction(serverToManage.n, 'Arret_5min'); setModalOpen(false); }}
+    className="border border-[#93c5fd]/60 text-[#dbeafe] bg-[#1e40af]/20 py-1.5 rounded-lg text-sm font-semibold hover:bg-[#2563eb]/40 transition-all duration-200"
+  >
+    ⏱️ Arrêt (5 min)
+  </button>
+
+  <button
+    onClick={() => { envoyerAction(serverToManage.n, 'Redemarrer'); setModalOpen(false); }}
+    className="border border-[#7dd3fc]/60 text-[#bae6fd] bg-[#0369a1]/20 py-1.5 rounded-lg text-sm font-semibold hover:bg-[#0284c7]/40 transition-all duration-200"
+  >
+    🔄 Redémarrer
+  </button>
+</div>
+
 
                 <button onClick={() => { envoyerAction(serverToManage.n, 'Annuler_Arret'); setModalOpen(false); }} className="text-gray-400 text-xs hover:text-white underline mt-2">
                   Annuler un arrêt programmé

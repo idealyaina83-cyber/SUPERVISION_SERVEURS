@@ -90,6 +90,7 @@ def voir_dashboard_moderne():
     cursor.execute("""
         SELECT server_id, cpu, ram, disk, ram_used, ram_total, disk_used, disk_total 
         FROM metriques WHERE id IN (SELECT MAX(id) FROM metriques GROUP BY server_id)
+        ORDER BY server_id
     """)
     lignes = cursor.fetchall()
     conn.close()
