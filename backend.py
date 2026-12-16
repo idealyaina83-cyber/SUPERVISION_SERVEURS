@@ -27,9 +27,7 @@ def executer_ssh(commande):
         client = paramiko.SSHClient()
         client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
         client.connect(SSH_HOST, username=SSH_USER, password=SSH_PASSWORD, timeout=5)
-        stdin, stdout, stderr = client.exec_command(commande)
-        stdin.write(SSH_PASSWORD + "\n")
-        stdin.flush()
+        stdin, stdout, stderr = client.exec_command(f"echo {SSH_PASSWORD} | sudo -S {commande}")
         sortie = stdout.read().decode()
         erreur = stderr.read().decode()
         print(f"✅ Réponse VM : {sortie} | {erreur}")
@@ -146,17 +144,17 @@ def declencher_action(req: ActionRequest):
     # --- ACTIONS DE MISE A JOUR ---
     if req.action == "Update":
         if est_linux:
-            executer_ssh("apt update")
+            executer_ssh("env DEBIAN_FRONTEND=noninteractive apt-get update -y")
         else:
-            subprocess.Popen(["powershell.exe", "-Command", "Start-Process powershell -ArgumentList '-NoExit', '-Command', 'Write-Host \"--- MISE A JOUR EN COURS ---\" -ForegroundColor Cyan; Start-Sleep -s 3; Write-Host \"Systeme a jour.\" -ForegroundColor Green'"])
+            subprocess.Popen(["powershell.exe", "-Command", "Start-Process powershell -ArgumentList '-NoExit', '-Command', 'Write-Host \"--- MISE A JOUR EN COURS ---\" -ForegroundColor Cyan; Write-Host \"Recherche des mises a jour...\"; Start-Sleep -s 3; Write-Host \"Systeme a jour.\" -ForegroundColor Green'"])
         statut = "Succès"
         cursor.execute("INSERT INTO logs (timestamp, server_id, action, statut) VALUES (?, ?, ?, ?)", (temps, req.serveur, "Update", statut))
         
     elif req.action == "Upgrade":
         if est_linux:
-            executer_ssh("apt upgrade -y")
+            executer_ssh("env DEBIAN_FRONTEND=noninteractive apt-get upgrade -y -o Dpkg::Options::='--force-confdef' -o Dpkg::Options::='--force-confold'")
         else:
-            subprocess.Popen(["powershell.exe", "-Command", "Start-Process powershell -ArgumentList '-NoExit', '-Command', 'Write-Host \"--- UPGRADE SYSTEME ---\" -ForegroundColor Cyan; Start-Sleep -s 3; Write-Host \"Upgrade termine avec succes.\" -ForegroundColor Green'"])
+            subprocess.Popen(["powershell.exe", "-Command", "Start-Process powershell -ArgumentList '-NoExit', '-Command', 'Write-Host \"--- UPGRADE SYSTEME ---\" -ForegroundColor Cyan; Write-Host \"Mise a niveau des composants...\"; Start-Sleep -s 3; Write-Host \"Upgrade termine avec succes.\" -ForegroundColor Green'"])
         statut = "Succès"
         cursor.execute("INSERT INTO logs (timestamp, server_id, action, statut) VALUES (?, ?, ?, ?)", (temps, req.serveur, "Upgrade", statut))
 
