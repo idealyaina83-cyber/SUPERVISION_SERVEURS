@@ -1,3 +1,4 @@
+import paramiko
 import sqlite3
 import requests
 import subprocess
@@ -13,8 +14,30 @@ app.add_middleware(
     allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["*"],    
 )
+
+# --- CONFIGURATION SSH POUR LA VM LINUX (Serveur B) ---
+SSH_HOST = "192.168.56.10"
+SSH_USER = "larissa"
+SSH_PASSWORD = "larissas"
+
+def executer_ssh(commande):
+    try:
+        client = paramiko.SSHClient()
+        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        client.connect(SSH_HOST, username=SSH_USER, password=SSH_PASSWORD, timeout=5)
+        stdin, stdout, stderr = client.exec_command(commande)
+        stdin.write(SSH_PASSWORD + "\n")
+        stdin.flush()
+        sortie = stdout.read().decode()
+        erreur = stderr.read().decode()
+        print(f"✅ Réponse VM : {sortie} | {erreur}")
+        client.close()
+        return True
+    except Exception as e:
+        print(f"❌ Erreur SSH : {e}")
+        return False
 
 def init_db():
     conn = sqlite3.connect("supervision.db")
@@ -118,14 +141,22 @@ def declencher_action(req: ActionRequest):
     conn = sqlite3.connect("supervision.db")
     cursor = conn.cursor()
     
+    est_linux = (req.serveur == "Serveur_B_Linux")
+
     # --- ACTIONS DE MISE A JOUR ---
     if req.action == "Update":
-        subprocess.Popen(["powershell.exe", "-Command", "Start-Process powershell -ArgumentList '-NoExit', '-Command', 'Write-Host \"--- MISE A JOUR EN COURS ---\" -ForegroundColor Cyan; Write-Host \"Recherche des mises a jour...\"; Start-Sleep -s 3; Write-Host \"Systeme a jour.\" -ForegroundColor Green'"])
+        if est_linux:
+            executer_ssh("apt update")
+        else:
+            subprocess.Popen(["powershell.exe", "-Command", "Start-Process powershell -ArgumentList '-NoExit', '-Command', 'Write-Host \"--- MISE A JOUR EN COURS ---\" -ForegroundColor Cyan; Start-Sleep -s 3; Write-Host \"Systeme a jour.\" -ForegroundColor Green'"])
         statut = "Succès"
         cursor.execute("INSERT INTO logs (timestamp, server_id, action, statut) VALUES (?, ?, ?, ?)", (temps, req.serveur, "Update", statut))
         
     elif req.action == "Upgrade":
-        subprocess.Popen(["powershell.exe", "-Command", "Start-Process powershell -ArgumentList '-NoExit', '-Command', 'Write-Host \"--- UPGRADE SYSTEME ---\" -ForegroundColor Cyan; Write-Host \"Mise a niveau des composants...\"; Start-Sleep -s 3; Write-Host \"Upgrade termine avec succes.\" -ForegroundColor Green'"])
+        if est_linux:
+            executer_ssh("apt upgrade -y")
+        else:
+            subprocess.Popen(["powershell.exe", "-Command", "Start-Process powershell -ArgumentList '-NoExit', '-Command', 'Write-Host \"--- UPGRADE SYSTEME ---\" -ForegroundColor Cyan; Start-Sleep -s 3; Write-Host \"Upgrade termine avec succes.\" -ForegroundColor Green'"])
         statut = "Succès"
         cursor.execute("INSERT INTO logs (timestamp, server_id, action, statut) VALUES (?, ?, ?, ?)", (temps, req.serveur, "Upgrade", statut))
 
@@ -136,22 +167,36 @@ def declencher_action(req: ActionRequest):
 
     # --- ACTIONS D'ALIMENTATION (ARRET / REDEMARRAGE) ---
     elif req.action == "Arret_Immediat":
-        subprocess.Popen(["shutdown", "/s", "/t", "0"]) 
+        if est_linux:
+            executer_ssh("systemctl poweroff")
+        else:
+            subprocess.Popen(["shutdown", "/s", "/t", "0"])
         statut = "Exécuté"
         cursor.execute("INSERT INTO logs (timestamp, server_id, action, statut) VALUES (?, ?, ?, ?)", (temps, req.serveur, "Arrêt Immédiat", statut))
         
     elif req.action == "Arret_5min":
-        subprocess.Popen(["shutdown", "/s", "/t", "300"]) # 300 secondes = 5 minutes
+        if est_linux:
+            # Arrêt différé de 5 min en arrière-plan (ne bloque pas SSH)
+            executer_ssh("nohup sh -c 'sleep 300 && systemctl poweroff' >/dev/null 2>&1 &")
+        else:
+            subprocess.Popen(["shutdown", "/s", "/t", "300"])
         statut = "Programmé (5 min)"
         cursor.execute("INSERT INTO logs (timestamp, server_id, action, statut) VALUES (?, ?, ?, ?)", (temps, req.serveur, "Arrêt dans 5 min", statut))
 
     elif req.action == "Redemarrer":
-        subprocess.Popen(["shutdown", "/r", "/t", "0"]) 
+        if est_linux:
+            executer_ssh("systemctl reboot")
+        else:
+            subprocess.Popen(["shutdown", "/r", "/t", "0"])
         statut = "Exécuté"
         cursor.execute("INSERT INTO logs (timestamp, server_id, action, statut) VALUES (?, ?, ?, ?)", (temps, req.serveur, "Redémarrage", statut))
 
     elif req.action == "Annuler_Arret":
-        subprocess.Popen(["shutdown", "/a"]) 
+        if est_linux:
+            # Annule l'arrêt différé
+            executer_ssh("pkill -f 'sleep 300' || true")
+        else:
+            subprocess.Popen(["shutdown", "/a"])
         statut = "Annulé"
         cursor.execute("INSERT INTO logs (timestamp, server_id, action, statut) VALUES (?, ?, ?, ?)", (temps, req.serveur, "Annulation d'arrêt", statut))
         
