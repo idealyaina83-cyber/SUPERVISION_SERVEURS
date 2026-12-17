@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import {Timer, RefreshCw, Sun, Moon } from 'lucide-react'
 
 export default function App() {
   const [servers, setServers] = useState([]);
@@ -229,7 +230,10 @@ export default function App() {
               <span className="text-[#bfdbfe] text-sm font-semibold mb-1">Gestion de l'alimentation</span>
                 
                 <button onClick={() => { envoyerAction(serverToManage.n, 'Arret_Immediat'); setModalOpen(false); }} className="bg-[#ff8fa8]/20 text-[#ff8fa8] py-2 rounded font-bold hover:bg-[#ff8fa8]/30 transition-colors">
-                  🛑 Arrêt Immédiat
+                  <span className='inline-flex items-center gap-2'>
+                    <span className='h-2 w-2 rounded-full bg-red-500'></span>
+                    Arret Immédiat
+                  </span>
                 </button>
                 
                 
@@ -238,14 +242,14 @@ export default function App() {
     onClick={() => { envoyerAction(serverToManage.n, 'Arret_5min'); setModalOpen(false); }}
     className="border border-[#93c5fd]/60 text-[#dbeafe] bg-[#1e40af]/20 py-1.5 rounded-lg text-sm font-semibold hover:bg-[#2563eb]/40 transition-all duration-200"
   >
-    ⏱️ Arrêt (5 min)
+    <Timer size={17} strokeWidth={2} />
   </button>
 
   <button
     onClick={() => { envoyerAction(serverToManage.n, 'Redemarrer'); setModalOpen(false); }}
     className="border border-[#7dd3fc]/60 text-[#bae6fd] bg-[#0369a1]/20 py-1.5 rounded-lg text-sm font-semibold hover:bg-[#0284c7]/40 transition-all duration-200"
   >
-    🔄 Redémarrer
+    <RefreshCw size={17} strokeWidth={2} /> Redémarrer
   </button>
 </div>
 
