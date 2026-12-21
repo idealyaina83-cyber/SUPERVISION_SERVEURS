@@ -3,7 +3,7 @@ import requests
 print("Démarrage de l'agent Serveur C (Windows)...")
 
 donnees = {
-    "server_id": "Serveur_C_Windows",
+    "server_id": "Serveur_D_Windows",
     "hostname": "srv-windows-dc",
     "os": "Windows Server 2019",
     "cpu": 15.0,
@@ -16,7 +16,7 @@ donnees = {
     "disk_used": 120.0,
     "disk_total": 500.0,
     
-    "message": "Rapport automatique - Serveur C"
+    "message": "Rapport automatique - Serveur D"
 }
 
 try:

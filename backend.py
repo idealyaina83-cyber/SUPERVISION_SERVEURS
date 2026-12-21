@@ -14,27 +14,31 @@ app.add_middleware(
     allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*"],    
+    allow_headers=["*"],
 )
 
-# --- CONFIGURATION SSH POUR LA VM LINUX (Serveur B) ---
-SSH_HOST = "192.168.56.10"
-SSH_USER = "larissa"
-SSH_PASSWORD = "larissas"
+# --- CONFIGURATION SSH MULTI-SERVEURS LINUX ---
+SSH_CONFIG = {
+    "Serveur_B_Linux": {"host": "192.168.56.10", "user": "larissa", "password": "larissas"},
+    "Serveur_C_Linux": {"host": "192.168.56.12", "user": "larissa", "password": "larissas"},
+}
 
-def executer_ssh(commande):
+def executer_ssh(commande, serveur):
+    if serveur not in SSH_CONFIG:
+        return False
+    cfg = SSH_CONFIG[serveur]
     try:
         client = paramiko.SSHClient()
         client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-        client.connect(SSH_HOST, username=SSH_USER, password=SSH_PASSWORD, timeout=5)
-        stdin, stdout, stderr = client.exec_command(f"echo {SSH_PASSWORD} | sudo -S {commande}")
+        client.connect(cfg["host"], username=cfg["user"], password=cfg["password"], timeout=5)
+        stdin, stdout, stderr = client.exec_command(f"echo {cfg['password']} | sudo -S {commande}")
         sortie = stdout.read().decode()
         erreur = stderr.read().decode()
-        print(f"✅ Réponse VM : {sortie} | {erreur}")
+        print(f"✅ Réponse VM ({serveur}) : {sortie} | {erreur}")
         client.close()
         return True
     except Exception as e:
-        print(f"❌ Erreur SSH : {e}")
+        print(f"❌ Erreur SSH ({serveur}) : {e}")
         return False
 
 def init_db():
@@ -97,7 +101,7 @@ def recevoir_donnees(rapport: RapportServeur):
         donnees_alerte = rapport.dict()
         donnees_alerte["statut"] = "CRITIQUE"
         try:
-            url_n8n = "http://localhost:5678/webhook-test/4dd28234-d4e8-46d3-a029-88cd0836e18c" 
+            url_n8n = "http://localhost:5678/webhook-test/4dd28234-d4e8-46d3-a029-88cd0836e18c"
             requests.post(url_n8n, json=donnees_alerte)
         except Exception as e:
             pass
@@ -139,20 +143,20 @@ def declencher_action(req: ActionRequest):
     conn = sqlite3.connect("supervision.db")
     cursor = conn.cursor()
     
-    est_linux = (req.serveur == "Serveur_B_Linux")
+    est_linux = req.serveur in SSH_CONFIG
 
-    # --- ACTIONS DE MISE A JOUR ---
+    # --- UPDATE / UPGRADE ---
     if req.action == "Update":
         if est_linux:
-            executer_ssh("env DEBIAN_FRONTEND=noninteractive apt-get update -y")
+            executer_ssh("env DEBIAN_FRONTEND=noninteractive apt-get update -y", req.serveur)
         else:
             subprocess.Popen(["powershell.exe", "-Command", "Start-Process powershell -ArgumentList '-NoExit', '-Command', 'Write-Host \"--- MISE A JOUR EN COURS ---\" -ForegroundColor Cyan; Write-Host \"Recherche des mises a jour...\"; Start-Sleep -s 3; Write-Host \"Systeme a jour.\" -ForegroundColor Green'"])
         statut = "Succès"
         cursor.execute("INSERT INTO logs (timestamp, server_id, action, statut) VALUES (?, ?, ?, ?)", (temps, req.serveur, "Update", statut))
-        
+
     elif req.action == "Upgrade":
         if est_linux:
-            executer_ssh("env DEBIAN_FRONTEND=noninteractive apt-get upgrade -y -o Dpkg::Options::='--force-confdef' -o Dpkg::Options::='--force-confold'")
+            executer_ssh("env DEBIAN_FRONTEND=noninteractive apt-get upgrade -y -o Dpkg::Options::='--force-confdef' -o Dpkg::Options::='--force-confold'", req.serveur)
         else:
             subprocess.Popen(["powershell.exe", "-Command", "Start-Process powershell -ArgumentList '-NoExit', '-Command', 'Write-Host \"--- UPGRADE SYSTEME ---\" -ForegroundColor Cyan; Write-Host \"Mise a niveau des composants...\"; Start-Sleep -s 3; Write-Host \"Upgrade termine avec succes.\" -ForegroundColor Green'"])
         statut = "Succès"
@@ -163,19 +167,24 @@ def declencher_action(req: ActionRequest):
         statut = "Vérifié"
         cursor.execute("INSERT INTO logs (timestamp, server_id, action, statut) VALUES (?, ?, ?, ?)", (temps, req.serveur, "Audit Windows", statut))
 
-    # --- ACTIONS D'ALIMENTATION (ARRET / REDEMARRAGE) ---
+    elif req.action == "Check_Linux":
+        if est_linux:
+            executer_ssh("apt list --upgradable", req.serveur)
+        statut = "Vérifié"
+        cursor.execute("INSERT INTO logs (timestamp, server_id, action, statut) VALUES (?, ?, ?, ?)", (temps, req.serveur, "Audit Linux", statut))
+
+    # --- ALIMENTATION ---
     elif req.action == "Arret_Immediat":
         if est_linux:
-            executer_ssh("systemctl poweroff")
+            executer_ssh("systemctl poweroff", req.serveur)
         else:
             subprocess.Popen(["shutdown", "/s", "/t", "0"])
         statut = "Exécuté"
         cursor.execute("INSERT INTO logs (timestamp, server_id, action, statut) VALUES (?, ?, ?, ?)", (temps, req.serveur, "Arrêt Immédiat", statut))
-        
+
     elif req.action == "Arret_5min":
         if est_linux:
-            # Arrêt différé de 5 min en arrière-plan (ne bloque pas SSH)
-            executer_ssh("nohup sh -c 'sleep 300 && systemctl poweroff' >/dev/null 2>&1 &")
+            executer_ssh("nohup sh -c 'sleep 300 && systemctl poweroff' >/dev/null 2>&1 &", req.serveur)
         else:
             subprocess.Popen(["shutdown", "/s", "/t", "300"])
         statut = "Programmé (5 min)"
@@ -183,7 +192,7 @@ def declencher_action(req: ActionRequest):
 
     elif req.action == "Redemarrer":
         if est_linux:
-            executer_ssh("systemctl reboot")
+            executer_ssh("systemctl reboot", req.serveur)
         else:
             subprocess.Popen(["shutdown", "/r", "/t", "0"])
         statut = "Exécuté"
@@ -191,13 +200,12 @@ def declencher_action(req: ActionRequest):
 
     elif req.action == "Annuler_Arret":
         if est_linux:
-            # Annule l'arrêt différé
-            executer_ssh("pkill -f 'sleep 300' || true")
+            executer_ssh("pkill -f 'sleep 300' || true", req.serveur)
         else:
             subprocess.Popen(["shutdown", "/a"])
         statut = "Annulé"
         cursor.execute("INSERT INTO logs (timestamp, server_id, action, statut) VALUES (?, ?, ?, ?)", (temps, req.serveur, "Annulation d'arrêt", statut))
-        
+
     conn.commit()
     conn.close()
     return {"status": "success"}

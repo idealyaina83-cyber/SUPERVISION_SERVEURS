@@ -158,7 +158,7 @@ export default function App() {
 
         {/* COLONNE GAUCHE */}
         <div className="col-span-8 flex flex-col gap-3 h-full min-h-0">
-          <div className="grid grid-rows-3 gap-3 flex-1 min-h-0">
+        <div className="grid gap-2 flex-1 min-h-0 overflow-y-auto pr-1" style={{ gridTemplateRows: `repeat(${servers.length}, minmax(0, 1fr))` }}>
             {servers.map((s, i) => (
               <div key={i} onClick={() => setSelected(i)}
                 className={`p-4 rounded-lg border cursor-pointer grid grid-cols-5 gap-4 items-center transition-colors ${
@@ -319,7 +319,7 @@ export default function App() {
               {(serverToManage.n.includes("A") || serverToManage.n.includes("B") || serverToManage.n.includes("C")) && (
                 <button
                   onClick={() => {
-                    const action = serverToManage.n.includes("B") ? 'Check_Linux' : 'Check_Windows';
+                    const action = serverToManage.n.includes("Linux") ? 'Check_Linux' : 'Check_Windows';
                     envoyerAction(serverToManage.n, action);
                     setModalOpen(false);
                   }}
