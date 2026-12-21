@@ -4,3 +4,5 @@ __pycache__/
 *.db
 rapport_serveur_A.txt
 serveur_A.txt
+*.db-journal
+*.sqlite-journal
