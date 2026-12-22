@@ -80,6 +80,8 @@ class ActionRequest(BaseModel):
     serveur: str
     action: str
 
+derniere_alerte = {}
+DELAI_ALERTE = 600  # secondes
 @app.post("/ingest")
 def recevoir_donnees(rapport: RapportServeur):
     print(f"\n📥 Données reçues de {rapport.server_id} - RAM: {rapport.ram_used}/{rapport.ram_total} Go")
@@ -96,7 +98,12 @@ def recevoir_donnees(rapport: RapportServeur):
     conn.commit()
     conn.close()
 
-    if rapport.cpu > 85 or rapport.ram > 85:
+    maintenant = datetime.now()
+    precedente = derniere_alerte.get(rapport.server_id)
+    delai_ok = precedente is None or (maintenant - precedente).total_seconds() > DELAI_ALERTE
+
+    if (rapport.cpu > 85 or rapport.ram > 85) and delai_ok:
+        derniere_alerte[rapport.server_id] = maintenant
         print("🚨 ALERTE : Envoi vers n8n...")
         donnees_alerte = rapport.dict()
         donnees_alerte["statut"] = "CRITIQUE"
@@ -113,21 +120,27 @@ def voir_dashboard_moderne():
     conn = sqlite3.connect("supervision.db")
     cursor = conn.cursor()
     cursor.execute("""
-        SELECT server_id, cpu, ram, disk, ram_used, ram_total, disk_used, disk_total 
+        SELECT server_id, timestamp, cpu, ram, disk, ram_used, ram_total, disk_used, disk_total
         FROM metriques WHERE id IN (SELECT MAX(id) FROM metriques GROUP BY server_id)
         ORDER BY server_id
     """)
     lignes = cursor.fetchall()
     conn.close()
-    
+
     resultat = []
     for ligne in lignes:
-        nom, cpu, ram, disk, r_used, r_total, d_used, d_total = ligne
+        nom, temps, cpu, ram, disk, r_used, r_total, d_used, d_total = ligne
         os_detecte = "Linux" if "Linux" in nom else "Windows"
-        
+        age = (datetime.now() - datetime.strptime(temps, "%Y-%m-%d %H:%M:%S")).total_seconds()
+
         statut = "NORMAL"
-        if cpu > 85 or ram > 85 or disk > 90: statut = "CRITIQUE"
-        elif cpu > 70 or ram > 70: statut = "AVERTISSEMENT"
+        if age > 30 and nom != "Serveur_D_Windows":  # D est simulé
+            statut = "HORS LIGNE"
+            cpu = ram = disk = r_used = d_used = 0
+        elif cpu > 85 or ram > 85 or disk > 90:
+            statut = "CRITIQUE"
+        elif cpu > 70 or ram > 70:
+            statut = "AVERTISSEMENT"
 
         resultat.append({
             "n": nom, "os": os_detecte, "s": statut, "cpu": cpu, "ram": ram, "disk": disk,

@@ -22,7 +22,7 @@ const THEMES = {
   },
 };
 
-const STATUS_COLORS = { CRITIQUE: '#ef4444', AVERTISSEMENT: '#f59e0b', NORMAL: '#10b981' };
+const STATUS_COLORS = { CRITIQUE: '#ef4444', AVERTISSEMENT: '#f59e0b', NORMAL: '#10b981', 'HORS LIGNE': '#6b7280' };
 const LOG_COLORS = { INFO: '#818cf8', WARN: '#f59e0b', ERROR: '#ef4444' };
 
 const maintenant = () => {
@@ -65,7 +65,7 @@ function Ring({ label, pct, reglages, theme }) {
           <circle cx="38" cy="38" r={r} fill="none" stroke={theme.ringBg} strokeWidth="8" />
           <circle
             cx="38" cy="38" r={r} fill="none" strokeWidth="8" strokeLinecap="round"
-            stroke={STATUS_COLORS[niveau(pct, reglages)]}
+            stroke={STATUS_COLORS[pct > (label === 'Disque' ? 90 : 85) ? 'CRITIQUE' : label !== 'Disque' && pct > 70 ? 'AVERTISSEMENT' : 'NORMAL']}
             strokeDasharray={c}
             strokeDashoffset={c * (1 - clamped / 100)}
             className="transition-all duration-500"
@@ -216,7 +216,7 @@ export default function App() {
     liste.forEach((s) => {
       const avant = anciensStatuts.current[s.n] ?? 'NORMAL';
       if (avant !== s.status) {
-        const level = s.status === 'CRITIQUE' ? 'ERROR' : s.status === 'AVERTISSEMENT' ? 'WARN' : 'INFO';
+        const level = ['CRITIQUE', 'HORS LIGNE'].includes(s.status) ? 'ERROR' : s.status === 'AVERTISSEMENT' ? 'WARN' : 'INFO';
         addLog(`${s.n} : statut ${s.status}.`, level);
       }
       anciensStatuts.current[s.n] = s.status;
@@ -400,26 +400,26 @@ export default function App() {
                   </span>
                 </div>
 
-                <div className="flex justify-around my-3.5">
-                  <Ring label="RAM" pct={s.ramPct} reglages={reglages} theme={theme} />
-                  <Ring label="CPU" pct={s.cpuPct} reglages={reglages} theme={theme} />
-                  <Ring label="Disque" pct={s.diskPct} reglages={reglages} theme={theme} />
-                </div>
+                <div className="grid grid-cols-3 justify-items-center my-3.5">
+  <Ring label="RAM" pct={s.ramPct} reglages={reglages} theme={theme} />
+  <Ring label="CPU" pct={s.cpuPct} reglages={reglages} theme={theme} />
+  <Ring label="Disque" pct={s.diskPct} reglages={reglages} theme={theme} />
+</div>
 
-                <div
-                  className="flex items-center justify-between gap-2 text-xs pt-2.5 border-t"
-                  style={{ color: theme.text, borderColor: theme.border }}
-                >
-                  <span>RAM : {s.ramUsed}/{s.ramTotal} Go</span>
-                  <span>Disque : {s.diskUsed}/{s.diskTotal} Go</span>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); setServerToManage(s); }}
-                    className="btn-gerer px-3 py-1 rounded-lg border text-xs font-semibold"
-                    style={bouton}
-                  >
-                    Gérer
-                  </button>
-                </div>
+<div className="grid grid-cols-3 items-start text-center text-xs pt-2.5 border-t" style={{ color: theme.text, borderColor: theme.border }}>
+  <span>RAM : {s.ramUsed}/{s.ramTotal} Go</span>
+  <span>CPU : {Math.round(s.cpuPct)} %</span>
+  <div className="flex flex-col items-center gap-2.5">
+    <span>Disque : {s.diskUsed}/{s.diskTotal} Go</span>
+    <button
+      onClick={(e) => { e.stopPropagation(); setServerToManage(s); }}
+            className="btn-gerer self-end origin-right px-3 py-1 rounded-lg border text-xs font-semibold"
+      style={bouton}
+    >
+      Gérer
+    </button>
+  </div>
+</div>
               </article>
             ))}
           </section>
