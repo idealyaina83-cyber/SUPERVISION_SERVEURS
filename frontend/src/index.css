@@ -1,1 +1,22 @@
 @import "tailwindcss";
+@keyframes clignoter {
+    50% {
+      border-color: #ef4444;
+      box-shadow: 0 0 18px #ef4444;
+    }
+  }
+  
+  .critique {
+    animation: clignoter 1s infinite;
+  }
+  .btn-gerer:hover { background: #6366f1 !important; border-color: #6366f1 !important; color: white !important; }
+.hover-vert:hover { background: #10b981 !important; border-color: #10b981 !important; color: white !important; }
+.hover-bleu:hover { background: #3b82f6 !important; border-color: #3b82f6 !important; color: white !important; }
+.hover-rouge:hover { background: #ef4444 !important; border-color: #ef4444 !important; color: white !important; }
+.hover-blanc:hover { color: white !important; }
+.hover-noir:hover { color: black !important; }
+.btn-gerer { transform: scale(1.15); }
+[class*="btn-gerer"], [class*="hover-"] { transition: none !important; }
+button, button * {
+    transition: none !important;
+  }

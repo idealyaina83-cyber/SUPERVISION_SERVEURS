@@ -1,407 +1,617 @@
-import { useState, useEffect } from 'react';
-import { Timer, RefreshCw, Sun, Moon } from 'lucide-react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { Timer, RefreshCw, Sun, Moon, Search, Trash2, Menu, X, LayoutDashboard, Server, Bell, FileText, Settings } from 'lucide-react';
+
+const API = 'http://localhost:8000';
+
+const NAV_ITEMS = [
+  { id: 'dashboard', label: 'Tableau de bord', icone: LayoutDashboard },
+  { id: 'servers', label: 'Serveurs', icone: Server },
+  { id: 'alerts', label: 'Alertes', icone: Bell },
+  { id: 'logs', label: 'Journal', icone: FileText },
+  { id: 'settings', label: 'Paramètres', icone: Settings },
+];
+
+const THEMES = {
+  sombre: {
+    bg: '#0b0f17', panel: '#111827', aside: '#0f172a', border: '#1f2a3d', text: '#e5e7eb',
+    muted: '#7c8aa5', accent: '#6366f1', navActive: '#1b2440', ringBg: '#1f2a3d',
+  },
+  clair: {
+    bg: '#f1f5f9', panel: '#ffffff', aside: '#e2e8f0', border: '#cbd5e1', text: '#0f172a',
+    muted: '#475569', accent: '#4f46e5', navActive: '#dbeafe', ringBg: '#e2e8f0',
+  },
+};
+
+const STATUS_COLORS = { CRITIQUE: '#ef4444', AVERTISSEMENT: '#f59e0b', NORMAL: '#10b981' };
+const LOG_COLORS = { INFO: '#818cf8', WARN: '#f59e0b', ERROR: '#ef4444' };
+
+const maintenant = () => {
+  const now = new Date();
+  return { date: now.toLocaleDateString('fr-FR'), time: now.toLocaleTimeString('fr-FR') };
+};
+
+const niveau = (pct, r) =>
+  pct >= r.seuilCrit ? 'CRITIQUE' : pct >= r.seuilAvert ? 'AVERTISSEMENT' : 'NORMAL';
+
+const normaliser = (s, reglages) => {
+  const pct = (valeur, used, total) =>
+    typeof valeur === 'number' ? valeur : total ? (used / total) * 100 : 0;
+  const ramPct = pct(s.ram, s.ram_used, s.ram_total);
+  const diskPct = pct(s.disk, s.disk_used, s.disk_total);
+  const cpuPct = Number(s.cpu ?? 0);
+
+  return {
+    ...s,
+    ramPct,
+    cpuPct,
+    diskPct,
+    status: s.s || niveau(Math.max(ramPct, cpuPct, diskPct), reglages),
+    ramUsed: s.ram_used ?? s.r?.[0] ?? 0,
+    ramTotal: s.ram_total ?? s.r?.[1] ?? 0,
+    diskUsed: s.disk_used ?? s.d?.[0] ?? 0,
+    diskTotal: s.disk_total ?? s.d?.[1] ?? 0,
+  };
+};
+
+function Ring({ label, pct, reglages, theme }) {
+  const r = 32;
+  const c = 2 * Math.PI * r;
+  const clamped = Math.min(Math.max(pct, 0), 100);
+
+  return (
+    <div className="text-center text-xs" style={{ color: theme.text }}>
+      <div className="relative inline-flex items-center justify-center">
+        <svg viewBox="0 0 76 76" className="w-[76px] h-[76px] -rotate-90">
+          <circle cx="38" cy="38" r={r} fill="none" stroke={theme.ringBg} strokeWidth="8" />
+          <circle
+            cx="38" cy="38" r={r} fill="none" strokeWidth="8" strokeLinecap="round"
+            stroke={STATUS_COLORS[niveau(pct, reglages)]}
+            strokeDasharray={c}
+            strokeDashoffset={c * (1 - clamped / 100)}
+            className="transition-all duration-500"
+          />
+        </svg>
+        <b className="absolute inset-0 flex items-center justify-center text-sm" style={{ color: theme.text }}>
+          {Math.round(pct)}%
+        </b>
+      </div>
+      <div className="mt-1">{label}</div>
+    </div>
+  );
+}
+
+const REGLAGES_PAR_DEFAUT = { seuilAvert: 75, seuilCrit: 90, intervalle: 3, confirmer: true };
+
+function chargerReglages() {
+  try {
+    return { ...REGLAGES_PAR_DEFAUT, ...JSON.parse(localStorage.getItem('reglages')) };
+  } catch {
+    return REGLAGES_PAR_DEFAUT;
+  }
+}
+
+function Parametres({ reglages, setReglages, theme }) {
+  const changer = (cle, valeur) => setReglages((r) => ({ ...r, [cle]: valeur }));
+  const champ = { background: theme.bg, borderColor: theme.border, color: theme.text };
+
+  const Ligne = (titre, aide, controle) => (
+    <label className="flex items-center justify-between gap-4 py-3 border-b" style={{ borderColor: theme.border }}>
+      <span>
+        <span className="block font-medium">{titre}</span>
+        <span className="block text-xs" style={{ color: theme.muted }}>{aide}</span>
+      </span>
+      {controle}
+    </label>
+  );
+
+  return (
+    <section className="rounded-xl border p-4 max-w-xl" style={{ background: theme.panel, borderColor: theme.border }}>
+      <h2 className="text-sm font-semibold mb-1">Paramètres</h2>
+
+      {Ligne(
+        `Seuil d’avertissement : ${reglages.seuilAvert} %`,
+        'RAM, processeur ou disque',
+        <input
+          type="range" min="50" max={reglages.seuilCrit - 1} value={reglages.seuilAvert}
+          onChange={(e) => changer('seuilAvert', Number(e.target.value))}
+        />
+      )}
+
+      {Ligne(
+        `Seuil critique : ${reglages.seuilCrit} %`,
+        'Au-delà, le serveur passe en rouge',
+        <input
+          type="range" min={reglages.seuilAvert + 1} max="100" value={reglages.seuilCrit}
+          onChange={(e) => changer('seuilCrit', Number(e.target.value))}
+        />
+      )}
+
+      {Ligne(
+        'Actualisation automatique',
+        'Fréquence de lecture du backend',
+        <select
+          className="rounded-lg border px-2 py-1"
+          style={champ}
+          value={reglages.intervalle}
+          onChange={(e) => changer('intervalle', Number(e.target.value))}
+        >
+          {[3, 5, 10, 30].map((s) => (
+            <option key={s} value={s}>{s} secondes</option>
+          ))}
+        </select>
+      )}
+
+      {Ligne(
+        'Confirmer les actions sensibles',
+        'Avant un arrêt ou un redémarrage',
+        <input
+          type="checkbox"
+          checked={reglages.confirmer}
+          onChange={(e) => changer('confirmer', e.target.checked)}
+        />
+      )}
+
+      <button onClick={() => setReglages(REGLAGES_PAR_DEFAUT)} className="mt-3 px-3 py-1.5 rounded-lg border text-xs" style={champ}>
+        Rétablir les valeurs par défaut
+      </button>
+    </section>
+  );
+}
 
 export default function App() {
   const [servers, setServers] = useState([]);
-  const [selected, setSelected] = useState(0);
-
-  const getCurrentTime = () => new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-
-  const [logs, setLogs] = useState([{ time: getCurrentTime(), text: 'Supervision démarrée.' }]);
-  const [modalOpen, setModalOpen] = useState(false);
+  const [selected, setSelected] = useState(null);
+  const [activeNav, setActiveNav] = useState('dashboard');
+  const [menuOuvert, setMenuOuvert] = useState(false);
+  const [backendConnected, setBackendConnected] = useState(true);
+  const [lastUpdate, setLastUpdate] = useState(null);
+  const [logs, setLogs] = useState(() => [{ ...maintenant(), level: 'INFO', text: 'Supervision démarrée.' }]);
+  const [logSearch, setLogSearch] = useState('');
   const [serverToManage, setServerToManage] = useState(null);
   const [darkMode, setDarkMode] = useState(true);
+  const [reglages, setReglages] = useState(chargerReglages);
+  const anciensStatuts = useRef({});
+
+  const theme = darkMode ? THEMES.sombre : THEMES.clair;
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const res = await fetch('http://localhost:8000/api/servers');
-        const data = await res.json();
-        setServers(data);
-      } catch (e) {
-        console.error("Erreur de connexion au backend");
-      }
-    };
-    fetchData();
-    const interval = setInterval(fetchData, 3000);
-    return () => clearInterval(interval);
+    document.documentElement.lang = 'fr';
+    document.documentElement.setAttribute('translate', 'no');
   }, []);
 
-  const addLog = (text) => setLogs(prev => [{ time: getCurrentTime(), text }, ...prev]);
+  useEffect(() => {
+    try {
+      localStorage.setItem('reglages', JSON.stringify(reglages));
+    } catch {
+      // stockage indisponible
+    }
+  }, [reglages]);
+
+  const addLog = useCallback((text, level = 'INFO') => {
+    setLogs((prev) => [{ ...maintenant(), level, text }, ...prev]);
+  }, []);
+
+  const fetchData = useCallback(async () => {
+    try {
+      const res = await fetch(`${API}/api/servers`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setServers(Array.isArray(data) ? data : []);
+      setBackendConnected(true);
+      setLastUpdate(maintenant());
+    } catch {
+      setBackendConnected(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+    const interval = setInterval(fetchData, reglages.intervalle * 1000);
+    return () => clearInterval(interval);
+  }, [fetchData, reglages.intervalle]);
+
+  const liste = useMemo(() => servers.map((s) => normaliser(s, reglages)), [servers, reglages]);
+
+  useEffect(() => {
+    liste.forEach((s) => {
+      const avant = anciensStatuts.current[s.n] ?? 'NORMAL';
+      if (avant !== s.status) {
+        const level = s.status === 'CRITIQUE' ? 'ERROR' : s.status === 'AVERTISSEMENT' ? 'WARN' : 'INFO';
+        addLog(`${s.n} : statut ${s.status}.`, level);
+      }
+      anciensStatuts.current[s.n] = s.status;
+    });
+  }, [liste, addLog]);
 
   const envoyerAction = async (nom, action) => {
+    setServerToManage(null);
+    if (/Arret_|Redemarrer/.test(action) &&
+        !window.confirm(`Confirmer « ${action} » sur ${nom} ?`)) return;
     try {
-      await fetch('http://localhost:8000/action', {
+      const res = await fetch(`${API}/action`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ serveur: nom, action })
+        body: JSON.stringify({ serveur: nom, action }),
       });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       addLog(`Commande « ${action} » envoyée à ${nom}.`);
-    } catch (e) {
-      addLog(`Échec de la commande sur ${nom}.`);
+    } catch {
+      addLog(`Échec de la commande « ${action} » sur ${nom}.`, 'ERROR');
     }
   };
 
-  if (servers.length === 0) return (
-    <div className={`h-screen p-10 font-sans transition-colors duration-300 ${
-      darkMode ? 'text-white bg-[#101a35]' : 'text-[#18345f] bg-[#f4f8ff]'
-    }`}>
-      Chargement des données...
-    </div>
-  );
-
-  const currentServer = servers[selected] || servers[0];
-  const countStatus = (status) => servers.filter(s => s.s === status).length;
-
-  const now = new Date();
-  const dateString = now.toLocaleDateString('fr-FR');
-  const timeString = getCurrentTime();
-
-  const RingChart = ({ srv }) => {
-    const data = [
-      { label: 'RAM', val: srv.ram, color: '#ff7fa0', radius: 135 },
-      { label: 'Processeur', val: srv.cpu, color: '#ffb27a', radius: 105 },
-      { label: 'Disque', val: srv.disk, color: '#8fdcab', radius: 75 }
-    ];
-
-    return (
-      <div className="relative flex justify-center items-center w-full h-full">
-        <svg viewBox="0 0 300 300" className="w-full h-full max-w-[340px] max-h-[340px] drop-shadow-2xl">
-          {data.map((d, i) => {
-            const c = 2 * Math.PI * d.radius;
-            const strokeDasharray = `${(c * d.val) / 100} ${c}`;
-            const isCritical = d.val > 85;
-            return (
-              <g key={i}>
-                <circle cx="150" cy="150" r={d.radius} fill="none"
-                  stroke={darkMode ? "rgba(255,255,255,0.16)" : "rgba(30,80,150,0.28)"} strokeWidth="16" />
-                <circle
-                  cx="150" cy="150" r={d.radius} fill="none" stroke={d.color} strokeWidth="17" strokeLinecap="round"
-                  strokeDasharray={strokeDasharray} transform="rotate(-90 150 150)"
-                  className={isCritical ? 'animate-pulse' : ''}
-                />
-              </g>
-            );
-          })}
-        </svg>
-
-        <div className="absolute flex flex-col items-center justify-center text-center font-mono">
-          <div className={`text-[#ff7fa0] text-sm font-semibold mb-1 tracking-tight ${srv.ram > 85 ? 'animate-pulse font-bold' : ''}`}>
-            RAM {srv.ram}%
-          </div>
-          <div className={`text-[#ffb27a] text-sm font-semibold mb-1 tracking-tight ${srv.cpu > 85 ? 'animate-pulse font-bold' : ''}`}>
-            Processeur {srv.cpu}%
-          </div>
-          <div className={`text-[#8fdcab] text-sm font-semibold tracking-tight ${srv.disk > 85 ? 'animate-pulse font-bold' : ''}`}>
-            Disque {srv.disk}%
-          </div>
-        </div>
-      </div>
-    );
+  const handleResetLogs = () => {
+    setLogs([{ ...maintenant(), level: 'INFO', text: 'Journal réinitialisé.' }]);
+    setLogSearch('');
   };
 
-  return (
-    <div className={`h-screen w-screen overflow-hidden p-4 font-sans flex flex-col transition-colors duration-300 ${
-      darkMode
-        ? 'bg-gradient-to-br from-[#1b1a3a] to-[#5b5aa6] text-[#f2f3fb]'
-        : 'bg-gradient-to-br from-[#e8f0ff] to-[#b8d0f0] text-[#102b60]'
-    }`}>
+  const handleRefresh = async () => {
+    setLogSearch('');
+    await fetchData();
+    addLog('Actualisation manuelle.');
+  };
 
-      {/* HEADER */}
-      <header className="mb-3 flex-shrink-0 flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold">Supervision de l’état de santé des serveurs</h1>
-          <p className={`text-xs ${darkMode ? 'text-gray-300' : 'text-blue-800'}`}>
-            Suivi et gestion automatisés des serveurs
-            <span className="text-[#7fd8a0] ml-2">● Connecté au backend</span>
-          </p>
-        </div>
+  const serveursAffiches = activeNav === 'alerts' ? liste.filter((s) => s.status !== 'NORMAL') : liste;
 
-        <button
-          onClick={() => setDarkMode(!darkMode)}
-          title={darkMode ? "Passer en mode clair" : "Passer en mode sombre"}
-          className={`p-2.5 rounded-full border transition-all duration-300 ${
-            darkMode
-              ? 'bg-blue-900/60 border-cyan-400 text-cyan-300 hover:bg-blue-700'
-              : 'bg-white border-blue-200 text-blue-700 hover:bg-blue-100'
-          }`}
-        >
-          {darkMode ? <Sun size={21} /> : <Moon size={21} />}
-        </button>
-      </header>
+  const q = logSearch.trim().toLowerCase();
+  const journal = logs
+    .filter((l) => activeNav !== 'alerts' || l.level !== 'INFO')
+    .filter((l) => `${l.date} ${l.time} ${l.level} ${l.text}`.toLowerCase().includes(q));
 
-      {/* KPI */}
-      <div className="grid grid-cols-5 gap-3 mb-4 flex-shrink-0">
-        <div className={`px-4 py-2 rounded-lg border flex justify-between items-center ${darkMode ? 'bg-[#12142c]/80 border-white/10' : 'bg-white/80 border-blue-200'}`}>
-          <span className={`text-xs ${darkMode ? 'text-gray-400' : 'text-blue-700'}`}>Serveurs surveillés</span>
-          <b className="text-xl font-mono">{servers.length}</b>
-        </div>
-        <div className={`px-4 py-2 rounded-lg border flex justify-between items-center ${darkMode ? 'bg-[#12142c]/80 border-white/10' : 'bg-white/80 border-blue-200'}`}>
-          <span className={`text-xs ${darkMode ? 'text-gray-400' : 'text-blue-700'}`}>Statut normal</span>
-          <b className="text-xl font-mono text-[#7fd8a0]">{countStatus('NORMAL')}</b>
-        </div>
-        <div className={`px-4 py-2 rounded-lg border flex justify-between items-center ${darkMode ? 'bg-[#12142c]/80 border-white/10' : 'bg-white/80 border-blue-200'}`}>
-          <span className={`text-xs ${darkMode ? 'text-gray-400' : 'text-blue-700'}`}>Avertissement</span>
-          <b className="text-xl font-mono text-[#ffd27a]">{countStatus('AVERTISSEMENT')}</b>
-        </div>
-        <div className={`px-4 py-2 rounded-lg border flex justify-between items-center ${darkMode ? 'bg-[#12142c]/80 border-white/10' : 'bg-white/80 border-blue-200'}`}>
-          <span className={`text-xs ${darkMode ? 'text-gray-400' : 'text-blue-700'}`}>Statut critique</span>
-          <b className={`text-xl font-mono text-[#ff8fa8] ${countStatus('CRITIQUE') > 0 ? 'animate-pulse' : ''}`}>{countStatus('CRITIQUE')}</b>
-        </div>
-        <div className={`px-4 py-2 rounded-lg border flex flex-col justify-center text-xs ${darkMode ? 'bg-[#12142c]/80 border-white/10 text-gray-400' : 'bg-white/80 border-blue-200 text-blue-700'}`}>
-          <span>Dernière actualisation</span>
-          <span className={`font-mono mt-0.5 ${darkMode ? 'text-white' : 'text-[#102b60]'}`}>{dateString} à {timeString}</span>
-        </div>
+  const compter = (statut) => liste.filter((s) => s.status === statut).length;
+  const nbAlertes = liste.length - compter('NORMAL');
+  const kpis = [
+    { label: 'Serveurs surveillés', value: liste.length, color: theme.accent },
+    { label: 'Statut normal', value: compter('NORMAL'), color: STATUS_COLORS.NORMAL },
+    { label: 'Avertissement', value: compter('AVERTISSEMENT'), color: STATUS_COLORS.AVERTISSEMENT },
+    { label: 'Statut critique', value: compter('CRITIQUE'), color: STATUS_COLORS.CRITIQUE },
+  ];
+
+  const carte = { background: theme.panel, borderColor: theme.border };
+  const bouton = { background: theme.bg, borderColor: theme.border, color: theme.text };
+
+  if (liste.length === 0) {
+    return (
+      <div className="min-h-screen p-10 font-semibold" style={{ background: theme.bg, color: theme.text }}>
+        {backendConnected
+          ? 'Chargement des données...'
+          : 'Backend injoignable. Vérifie que uvicorn est lancé sur le port 8000.'}
       </div>
+    );
+  }
 
-      <div className="flex-1 min-h-0 grid grid-cols-12 gap-4">
+  return (
+    <div className="min-h-screen text-[14px] leading-relaxed" style={{ background: theme.bg, color: theme.text }}>
+      {menuOuvert && (
+        <div className="fixed inset-0 z-40 bg-black/50" onClick={() => setMenuOuvert(false)}>
+          <aside
+            className="w-60 h-full p-4 border-r shadow-2xl"
+            style={{ background: theme.aside, borderColor: theme.border }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center mb-5">
+              <b><span style={{ color: theme.accent }}>◆</span> InfraMonitor</b>
+              <button onClick={() => setMenuOuvert(false)} aria-label="Fermer le menu">
+                <X size={18} />
+              </button>
+            </div>
+            <nav className="flex flex-col gap-1">
+              {NAV_ITEMS.map((item) => {
+                const Icone = item.icone;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => { setActiveNav(item.id); setMenuOuvert(false); }}
+                    className="flex items-center gap-3 px-3 py-2 rounded-lg text-left"
+                    style={{ background: activeNav === item.id ? theme.navActive : 'transparent' }}
+                  >
+                    <Icone size={17} /> {item.label}
+                    {item.id === 'alerts' && nbAlertes > 0 && (
+                      <span className="ml-auto text-xs text-white bg-red-500 rounded-full px-2">{nbAlertes}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          </aside>
+        </div>
+      )}
 
-        {/* COLONNE GAUCHE */}
-        <div className="col-span-8 flex flex-col gap-3 h-full min-h-0">
-        <div className="grid gap-2 flex-1 min-h-0 overflow-y-auto pr-1" style={{ gridTemplateRows: `repeat(${servers.length}, minmax(0, 1fr))` }}>
-            {servers.map((s, i) => (
-              <div key={i} onClick={() => setSelected(i)}
-                className={`p-4 rounded-lg border cursor-pointer grid grid-cols-5 gap-4 items-center transition-colors ${
-                  selected === i
-                    ? (darkMode ? 'border-white/50 shadow-lg bg-[#1b1a3a]' : 'border-blue-400 shadow-lg bg-blue-100')
-                    : (darkMode ? 'bg-[#12142c]/80 border-white/10' : 'bg-white/80 border-blue-200')
-                }`}>
+      <main className="p-5 md:px-6 min-w-0">
+        <header className="flex flex-wrap justify-between items-center gap-3 mb-4">
+          <div className="flex items-center gap-3">
+            <button onClick={() => setMenuOuvert(true)} className="p-2 rounded-lg border" style={carte} aria-label="Ouvrir le menu">
+              <Menu size={20} />
+            </button>
+            <div>
+              <h1 className="text-[20px] font-semibold m-0">Supervision des serveurs</h1>
+              <small style={{ color: theme.muted }}>
+                Suivi et gestion automatisés · dernière actualisation{' '}
+                {lastUpdate ? `${lastUpdate.date} à ${lastUpdate.time}` : 'en attente'}
+              </small>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span
+              className="text-xs px-2.5 py-1 rounded-full font-medium"
+              style={{
+                color: backendConnected ? '#10b981' : '#ef4444',
+                background: backendConnected ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.12)',
+              }}
+            >
+              ● {backendConnected ? 'Connecté au backend' : 'Déconnecté'}
+            </span>
+            <button
+              onClick={handleRefresh}
+              className="px-3.5 py-1.5 rounded-lg text-[13px] font-medium text-white flex items-center gap-1.5"
+              style={{ background: theme.accent }}
+            >
+              <RefreshCw size={14} /> Actualiser
+            </button>
+            <button
+              onClick={() => setDarkMode((d) => !d)}
+              title={darkMode ? 'Passer en mode clair' : 'Passer en mode sombre'}
+              className="p-2 rounded-lg border"
+              style={carte}
+            >
+              {darkMode ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
+          </div>
+        </header>
 
-                <div className="col-span-1">
-                  <div className="flex items-center gap-2">
-                    <div className={`w-3.5 h-3.5 rounded-full ${s.s === 'NORMAL' ? 'bg-[#7fd8a0]' : 'bg-[#ff8fa8] animate-pulse'}`}></div>
-                    <div className="font-semibold text-base truncate">{s.n}</div>
+        {activeNav === 'settings' && (
+          <Parametres reglages={reglages} setReglages={setReglages} theme={theme} />
+        )}
+
+        {(activeNav === 'dashboard' || activeNav === 'alerts') && (
+          <section className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+            {kpis.map((k) => (
+              <div key={k.label} className={`rounded-xl p-3.5 px-4 border border-t-[3px] ${k.label === 'Statut critique' && k.value > 0 ? 'critique' : ''}`} style={{ background: theme.panel, borderColor: `${k.color} ${theme.border} ${theme.border}` }}>
+                <small className="block" style={{ color: theme.muted }}>{k.label}</small>
+                <b className="block text-[28px] leading-tight mt-0.5">{k.value}</b>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {['dashboard', 'servers', 'alerts'].includes(activeNav) && (
+          <section className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+            {serveursAffiches.length === 0 && (
+              <p style={{ color: theme.muted }}>Aucune alerte : tous les serveurs sont normaux.</p>
+            )}
+            {serveursAffiches.map((s) => (
+              <article
+                key={s.n}
+                onClick={() => setSelected(s.n)}
+                className={`rounded-xl p-4 border cursor-pointer ${s.status === 'CRITIQUE' ? 'critique' : ''}`}
+                style={{ background: theme.panel, borderColor: selected === s.n ? theme.accent : theme.border }}
+              >
+                <div className="flex justify-between items-start gap-2">
+                  <div>
+                    <div className="font-semibold">{s.n}</div>
+                    <div className="text-xs" style={{ color: theme.muted }}>Système : {s.os}</div>
                   </div>
-                  <div className={`text-xs mt-1 ${darkMode ? 'text-gray-400' : 'text-blue-700'}`}>Système : {s.os}</div>
-                  <div className={`inline-block px-3 py-1 rounded-full text-[10px] font-bold mt-2 ${
-                    s.s === 'NORMAL' ? 'bg-[#7fd8a0]/20 text-[#7fd8a0]'
-                    : s.s === 'CRITIQUE' ? 'bg-[#ff8fa8]/20 text-[#ff8fa8]'
-                    : 'bg-[#ffd27a]/20 text-[#ffd27a]'
-                  } ${s.s === 'CRITIQUE' ? 'animate-pulse' : ''}`}>
-                    {s.s}
-                  </div>
+                  <span
+                    className="text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase"
+                    style={{ color: STATUS_COLORS[s.status], background: `${STATUS_COLORS[s.status]}22` }}
+                  >
+                    <span className="inline-block w-2 h-2 rounded-full mr-1.5" style={{ background: STATUS_COLORS[s.status] }} />
+                    {s.status}
+                  </span>
                 </div>
 
-                <div className="col-span-1">
-                  <div className="flex justify-between text-xs mb-1.5">
-                    <span className={darkMode ? 'text-gray-400' : 'text-blue-700'}>RAM</span>
-                    <b>{s.ram_used ? `${s.ram_used}/${s.ram_total} Go` : `${s.ram}%`}</b>
-                  </div>
-                  <div className={`h-2 rounded ${darkMode ? 'bg-white/10' : 'bg-blue-100'}`}>
-                    <div className="h-full bg-[#ff7fa0] rounded" style={{width: `${s.ram}%`}}></div>
-                  </div>
-                </div>
-                <div className="col-span-1">
-                  <div className="flex justify-between text-xs mb-1.5">
-                    <span className={darkMode ? 'text-gray-400' : 'text-blue-700'}>Processeur</span>
-                    <b>{s.cpu}%</b>
-                  </div>
-                  <div className={`h-2 rounded ${darkMode ? 'bg-white/10' : 'bg-blue-100'}`}>
-                    <div className="h-full bg-[#ffb27a] rounded" style={{width: `${s.cpu}%`}}></div>
-                  </div>
-                </div>
-                <div className="col-span-1">
-                  <div className="flex justify-between text-xs mb-1.5">
-                    <span className={darkMode ? 'text-gray-400' : 'text-blue-700'}>Disque</span>
-                    <b>{s.disk_used ? `${s.disk_used}/${s.disk_total} Go` : `${s.disk}%`}</b>
-                  </div>
-                  <div className={`h-2 rounded ${darkMode ? 'bg-white/10' : 'bg-blue-100'}`}>
-                    <div className="h-full bg-[#8fdcab] rounded" style={{width: `${s.disk}%`}}></div>
-                  </div>
+                <div className="flex justify-around my-3.5">
+                  <Ring label="RAM" pct={s.ramPct} reglages={reglages} theme={theme} />
+                  <Ring label="CPU" pct={s.cpuPct} reglages={reglages} theme={theme} />
+                  <Ring label="Disque" pct={s.diskPct} reglages={reglages} theme={theme} />
                 </div>
 
-                <div className="col-span-1 flex justify-end">
-                  <button onClick={(e) => { e.stopPropagation(); setServerToManage(s); setModalOpen(true); }}
-                    className="px-4 py-2 border border-[#7fd8a0] text-[#7fd8a0] rounded hover:bg-[#7fd8a0]/10 text-xs font-bold transition-colors">
+                <div
+                  className="flex items-center justify-between gap-2 text-xs pt-2.5 border-t"
+                  style={{ color: theme.text, borderColor: theme.border }}
+                >
+                  <span>RAM : {s.ramUsed}/{s.ramTotal} Go</span>
+                  <span>Disque : {s.diskUsed}/{s.diskTotal} Go</span>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setServerToManage(s); }}
+                    className="btn-gerer px-3 py-1 rounded-lg border text-xs font-semibold"
+                    style={bouton}
+                  >
                     Gérer
                   </button>
                 </div>
-              </div>
+              </article>
             ))}
-          </div>
+          </section>
+        )}
 
-          {/* JOURNAL */}
-          <div className={`p-4 rounded-lg border h-40 flex-shrink-0 flex flex-col ${darkMode ? 'bg-[#12142c]/80 border-white/10' : 'bg-white/80 border-blue-200'}`}>
-            <h2 className={`font-semibold mb-2 text-sm ${darkMode ? 'text-gray-300' : 'text-blue-800'}`}>Journal des actions</h2>
-            <ul className="text-xs overflow-y-auto flex-grow pr-2 font-mono">
-              {logs.map((log, i) => (
-                <li key={i} className={`border-b py-1.5 flex gap-3 ${darkMode ? 'border-white/5' : 'border-blue-100'}`}>
-                  <span className={darkMode ? 'text-gray-500' : 'text-blue-500'}>{log.time}</span>
-                  <span className={darkMode ? 'text-gray-200' : 'text-blue-900'}>{log.text}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-
-        {/* COLONNE DROITE */}
-        <div className="col-span-4 h-full min-h-0">
-          <div className={`rounded-lg border h-full flex flex-col p-4 ${darkMode ? 'bg-[#12142c]/80 border-white/10' : 'bg-white/80 border-blue-200'}`}>
-            <div className="flex justify-between items-center mb-2 flex-shrink-0">
-              <h2 className="font-semibold text-sm">Utilisation - {currentServer.n}</h2>
-              <div className={`flex gap-1 p-1 rounded ${darkMode ? 'bg-black/20' : 'bg-blue-100'}`}>
-                {servers.map((s, i) => (
-                  <button key={i} onClick={() => setSelected(i)}
-                    className={`flex items-center gap-1.5 px-2 py-1 rounded text-xs font-bold transition-colors ${
-                      selected === i
-                        ? (darkMode ? 'bg-white/20 text-white' : 'bg-white text-blue-900')
-                        : (darkMode ? 'text-gray-400 hover:text-white' : 'text-blue-600 hover:text-blue-900')
-                    }`}>
-                    <div className={`w-2 h-2 rounded-full ${s.s === 'NORMAL' ? 'bg-[#7fd8a0]' : 'bg-[#ff8fa8] animate-pulse'}`}></div>
-                    {String.fromCharCode(65 + i)}
-                  </button>
-                ))}
+        {['dashboard', 'logs', 'alerts'].includes(activeNav) && (
+          <section className="mt-4 rounded-xl border overflow-hidden" style={carte}>
+            <div className="px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2" style={{ borderColor: theme.border }}>
+              <h2 className="m-0 text-sm font-semibold">Journal des actions</h2>
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs" style={bouton}>
+                  <Search size={13} style={{ color: theme.muted }} />
+                  <input
+                    type="text"
+                    value={logSearch}
+                    onChange={(e) => setLogSearch(e.target.value)}
+                    placeholder="Filtrer (date, heure, texte)"
+                    className="bg-transparent outline-none w-56 font-mono"
+                  />
+                </div>
+                <button onClick={handleResetLogs} className="px-3 py-1 rounded-lg border text-xs flex items-center gap-1.5" style={bouton}>
+                  <Trash2 size={13} /> Réinitialiser
+                </button>
               </div>
             </div>
 
-            <div className="flex-1 min-h-0 w-full flex items-center justify-center">
-              <RingChart srv={currentServer} />
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-[13px]">
+                <thead>
+                  <tr className="border-b text-left" style={{ borderColor: theme.border, color: theme.muted }}>
+                    <th className="py-2 px-4 font-medium">Horodatage</th>
+                    <th className="py-2 px-4 font-medium">Niveau</th>
+                    <th className="py-2 px-4 font-medium">Message</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {journal.length === 0 && (
+                    <tr>
+                      <td colSpan={3} className="py-3 px-4" style={{ color: theme.muted }}>Aucune entrée</td>
+                    </tr>
+                  )}
+                  {journal.map((log, idx) => (
+                    <tr key={idx} className="border-b last:border-b-0" style={{ borderColor: theme.border }}>
+                      <td className="py-2 px-4 font-mono whitespace-nowrap" style={{ color: theme.muted }}>
+                        {log.date} {log.time}
+                      </td>
+                      <td className="py-2 px-4 font-semibold" style={{ color: LOG_COLORS[log.level] }}>{log.level}</td>
+                      <td className="py-2 px-4">{log.text}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
+          </section>
+        )}
+      </main>
 
-            <div className={`grid grid-cols-3 text-xs font-mono px-2 py-3 rounded mt-2 text-center flex-shrink-0 ${darkMode ? 'bg-black/20' : 'bg-blue-50'}`}>
-              <div className="flex flex-col items-center text-[#ff7fa0]">
-                <span>RAM</span>
-                <span className="font-bold mt-1">{currentServer.ram_used} / {currentServer.ram_total} Go</span>
-              </div>
-              <div className="flex flex-col items-center text-[#ffb27a]">
-                <span>Processeur</span>
-                <span className="font-bold mt-1">{currentServer.cpu}%</span>
-              </div>
-              <div className="flex flex-col items-center text-[#8fdcab]">
-                <span>Disque</span>
-                <span className="font-bold mt-1">{currentServer.disk_used} / {currentServer.disk_total} Go</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* MODAL DE GESTION */}
-      {modalOpen && serverToManage && (
-        <div className={`fixed inset-0 flex items-center justify-center z-50 backdrop-blur-sm p-4 ${
-          darkMode ? 'bg-[#020817]/80' : 'bg-slate-900/40'
-        }`}>
-          <div className={`p-6 rounded-2xl border w-96 max-w-full shadow-2xl transition-colors duration-300 ${
-            darkMode
-              ? 'bg-[#06142f] border-[#168bff] text-white shadow-[0_0_25px_rgba(0,140,255,0.25)]'
-              : 'bg-[#f0f6ff] border-[#a8ccff] text-[#102b60] shadow-[0_8px_30px_rgba(30,100,200,0.20)]'
-          }`}>
-
-            <h3 className={`font-bold text-lg border-b pb-3 mb-4 ${darkMode ? 'border-blue-500/30' : 'border-blue-200'}`}>
+      {serverToManage && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm"
+          style={{ background: 'rgba(2, 8, 23, 0.75)' }}
+          onClick={() => setServerToManage(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl p-5 border shadow-2xl"
+            style={{ background: theme.panel, borderColor: theme.accent, color: theme.text }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold pb-3 mb-4 border-b" style={{ borderColor: theme.border }}>
               Gérer : {serverToManage.n}
             </h3>
 
-            <div className="flex flex-col gap-3">
-              {/* UPDATE / UPGRADE */}
+            <div className="flex flex-col gap-2.5">
               <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => { envoyerAction(serverToManage.n, 'Update'); setModalOpen(false); }}
-                  className={`border py-2 rounded-lg font-semibold transition-all flex items-center justify-center gap-2 ${
-                    darkMode
-                      ? 'border-[#00bfff] text-[#8beaff] bg-blue-700/30 hover:bg-blue-600/50'
-                      : 'border-blue-200 text-blue-800 bg-white/80 hover:bg-blue-100'
-                  }`}>
-                  <RefreshCw size={17} /> Update
+                <button onClick={() => envoyerAction(serverToManage.n, 'Update')} className="hover-vert py-2 rounded-lg border text-sm font-semibold flex items-center justify-center gap-1.5" style={bouton}>
+                  <RefreshCw size={15} /> Update
                 </button>
-
-                <button
-                  onClick={() => { envoyerAction(serverToManage.n, 'Upgrade'); setModalOpen(false); }}
-                  className={`border py-2 rounded-lg font-semibold transition-all ${
-                    darkMode
-                      ? 'border-[#168bff] text-[#8beaff] bg-blue-700/20 hover:bg-blue-600/40'
-                      : 'border-blue-200 text-blue-800 bg-white/80 hover:bg-blue-100'
-                  }`}>
-                  <span className="inline-flex items-center justify-center gap-2">↑ Upgrade</span>
+                <button onClick={() => envoyerAction(serverToManage.n, 'Upgrade')} className="hover-vert py-2 rounded-lg border text-sm font-semibold" style={bouton}>
+                  ↑ Upgrade
                 </button>
               </div>
 
-              {/* Vérifier MàJ */}
-              {(serverToManage.n.includes("A") || serverToManage.n.includes("B") || serverToManage.n.includes("C")) && (
+              <button
+                onClick={() => {
+                  const linux = serverToManage.os?.toLowerCase().includes('linux');
+                  envoyerAction(serverToManage.n, linux ? 'Check_Linux' : 'Check_Windows');
+                }}
+                className="hover-vert w-full py-2 rounded-lg border text-sm font-semibold flex items-center justify-center gap-1.5"
+                style={bouton}
+              >
+                <RefreshCw size={15} /> Vérifier les mises à jour
+              </button>
+
+              <div className="p-3 rounded-xl border flex flex-col gap-2 mt-1" style={bouton}>
+                <span className="text-xs font-semibold" style={{ color: theme.muted }}>⚡ Gestion de l’alimentation</span>
                 <button
-                  onClick={() => {
-                    const action = serverToManage.n.includes("Linux") ? 'Check_Linux' : 'Check_Windows';
-                    envoyerAction(serverToManage.n, action);
-                    setModalOpen(false);
-                  }}
-                  className={`w-full border py-2 rounded-lg text-sm font-semibold transition-all ${
-                    darkMode
-                      ? 'border-cyan-400/70 text-cyan-300 bg-cyan-900/30 hover:bg-cyan-800/50'
-                      : 'border-blue-200 text-blue-800 bg-white hover:bg-blue-100'
-                  }`}>
-                  <span className="inline-flex items-center justify-center gap-2">
-                    <RefreshCw size={16} /> Vérifier les mises à jour
-                  </span>
+                  onClick={() => envoyerAction(serverToManage.n, 'Arret_Immediat')}
+                  className="hover-rouge py-2 rounded-lg border text-sm font-semibold text-red-500 border-red-500/50 bg-red-500/10"
+                >
+                  Arrêt immédiat
                 </button>
-              )}
-
-              <hr className={darkMode ? 'border-blue-500/30' : 'border-blue-200'} />
-
-              {/* ALIMENTATION */}
-              <div className={`flex flex-col gap-3 p-3 rounded-xl border ${
-                darkMode ? 'border-cyan-400/40 bg-blue-950/60' : 'border-blue-200 bg-white/70'
-              }`}>
-                <span className={`text-sm font-bold mb-1 ${darkMode ? 'text-cyan-300' : 'text-blue-800'}`}>
-                  ⚡ Gestion de l'alimentation
-                </span>
-
-                <button
-                  onClick={() => { envoyerAction(serverToManage.n, 'Arret_Immediat'); setModalOpen(false); }}
-                  className={`py-2 rounded-xl font-bold border transition-all ${
-                    darkMode
-                      ? 'bg-red-950/70 border-red-500 text-red-100 hover:bg-red-900'
-                      : 'bg-red-100 border-red-300 text-red-800 hover:bg-red-200'
-                  }`}>
-                  <span className="inline-flex items-center justify-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-full bg-red-500"></span>
-                    Arrêt Immédiat
-                  </span>
-                </button>
-
                 <div className="grid grid-cols-2 gap-2">
-                  <button
-                    onClick={() => { envoyerAction(serverToManage.n, 'Arret_5min'); setModalOpen(false); }}
-                    className={`border py-2 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 ${
-                      darkMode
-                        ? 'border-cyan-400 text-cyan-100 bg-blue-900/60 hover:bg-blue-700/70'
-                        : 'border-blue-200 text-blue-900 bg-white hover:bg-blue-100'
-                    }`}>
-                    <Timer size={17} strokeWidth={2} /> Arrêt (5 min)
+                  <button onClick={() => envoyerAction(serverToManage.n, 'Arret_5min')} className="hover-bleu py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5" style={carte}>
+                    <Timer size={14} /> Arrêt (5 min)
                   </button>
-
-                  <button
-                    onClick={() => { envoyerAction(serverToManage.n, 'Redemarrer'); setModalOpen(false); }}
-                    className={`border py-2 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 ${
-                      darkMode
-                        ? 'border-cyan-400 text-cyan-100 bg-blue-900/60 hover:bg-blue-700/70'
-                        : 'border-blue-200 text-blue-900 bg-white hover:bg-blue-100'
-                    }`}>
-                    <RefreshCw size={17} strokeWidth={2} /> Redémarrer
+                  <button onClick={() => envoyerAction(serverToManage.n, 'Redemarrer')} className="hover-bleu py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5" style={carte}>
+                    <RefreshCw size={14} /> Redémarrer
                   </button>
                 </div>
-
                 <button
-                  onClick={() => { envoyerAction(serverToManage.n, 'Annuler_Arret'); setModalOpen(false); }}
-                  className={`text-xs underline mt-1 transition-colors ${
-                    darkMode ? 'text-cyan-300 hover:text-white' : 'text-blue-700 hover:text-blue-950'
-                  }`}>
+                  onClick={() => envoyerAction(serverToManage.n, 'Annuler_Arret')}
+                  className={`text-xs underline mt-0.5 ${darkMode ? 'hover-blanc' : 'hover-noir'}`}
+                  style={{ color: theme.muted }}
+                >
                   Annuler un arrêt programmé
                 </button>
               </div>
             </div>
 
-            <button
-              onClick={() => setModalOpen(false)}
-              className={`mt-5 w-full py-2.5 rounded-xl font-bold border transition-all ${
-                darkMode
-                  ? 'bg-blue-900/70 border-cyan-500 text-white hover:bg-blue-800'
-                  : 'bg-blue-600 border-blue-500 text-white hover:bg-blue-700'
-              }`}>
+            <button onClick={() => setServerToManage(null)} className="hover-bleu mt-4 w-full py-2 rounded-xl border text-sm font-semibold" style={bouton}>
+              Fermer
+            </button>
+          </div>
+        </div>
+      )}      {serverToManage && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 "
+          style={{ background: 'rgba(2, 8, 23, 0.75)' }}
+          onClick={() => setServerToManage(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl p-5 border shadow-2xl"
+            style={{ background: theme.panel, borderColor: theme.accent, color: theme.text }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold pb-3 mb-4 border-b" style={{ borderColor: theme.border }}>
+              Gérer : {serverToManage.n}
+            </h3>
+
+            <div className="flex flex-col gap-2.5">
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={() => envoyerAction(serverToManage.n, 'Update')} className="hover-vert py-2 rounded-lg border text-sm font-semibold flex items-center justify-center gap-1.5" style={bouton}>
+                  <RefreshCw size={15} /> Update
+                </button>
+                <button onClick={() => envoyerAction(serverToManage.n, 'Upgrade')} className="hover-vert py-2 rounded-lg border text-sm font-semibold" style={bouton}>
+                  ↑ Upgrade
+                </button>
+              </div>
+
+              <button
+                onClick={() => {
+                  const linux = serverToManage.os?.toLowerCase().includes('linux');
+                  envoyerAction(serverToManage.n, linux ? 'Check_Linux' : 'Check_Windows');
+                }}
+                className="hover-vert w-full py-2 rounded-lg border text-sm font-semibold flex items-center justify-center gap-1.5"
+                style={bouton}
+              >
+                <RefreshCw size={15} /> Vérifier les mises à jour
+              </button>
+
+              <div className="p-3 rounded-xl border flex flex-col gap-2 mt-1" style={bouton}>
+                <span className="text-xs font-semibold" style={{ color: theme.muted }}>⚡ Gestion de l’alimentation</span>
+                <button
+                  onClick={() => envoyerAction(serverToManage.n, 'Arret_Immediat')}
+                  className="hover-rouge py-2 rounded-lg border text-sm font-semibold text-red-500 border-red-500/50 bg-red-500/10"
+                >
+                  Arrêt immédiat
+                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button onClick={() => envoyerAction(serverToManage.n, 'Arret_5min')} className="hover-bleu py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5" style={carte}>
+                    <Timer size={14} /> Arrêt (5 min)
+                  </button>
+                  <button onClick={() => envoyerAction(serverToManage.n, 'Redemarrer')} className="hover-bleu py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5" style={carte}>
+                    <RefreshCw size={14} /> Redémarrer
+                  </button>
+                </div>
+                <button
+                  onClick={() => envoyerAction(serverToManage.n, 'Annuler_Arret')}
+                  className={`text-xs underline mt-0.5 ${darkMode ? 'hover-blanc' : 'hover-noir'}`}
+                  style={{ color: theme.muted }}
+                >
+                  Annuler un arrêt programmé
+                </button>
+              </div>
+            </div>
+
+            <button onClick={() => setServerToManage(null)} className="hover-bleu mt-4 w-full py-2 rounded-xl border text-sm font-semibold" style={bouton}>
               Fermer
             </button>
           </div>
         </div>
       )}
-
     </div>
   );
 }
