@@ -108,7 +108,7 @@ def recevoir_donnees(rapport: RapportServeur):
         donnees_alerte = rapport.dict()
         donnees_alerte["statut"] = "CRITIQUE"
         try:
-            url_n8n = "http://localhost:5678/webhook-test/4dd28234-d4e8-46d3-a029-88cd0836e18c"
+            url_n8n = "http://localhost:5678/webhook/4dd28234-d4e8-46d3-a029-88cd0836e18c"
             requests.post(url_n8n, json=donnees_alerte)
         except Exception as e:
             pass
